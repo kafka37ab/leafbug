@@ -24,6 +24,14 @@
   const clock = `${Math.floor(readSeconds / 60)}:${String(readSeconds % 60).padStart(2, "0")}`;
 
   let goals = $state<HTMLElement>();
+
+  // TODO: streak, menit mingguan, dan halaman dari sesi baca nyata (api)
+  const stats = [
+    { label: "Day Streak", value: "0" },
+    { label: "This Week", value: "0 min" },
+    { label: "Finished This Year", value: String(sample.filter((b) => b.percent === 100).length) },
+    { label: "Pages Read", value: "0" },
+  ];
 </script>
 
 <Page {title} {onback} rule={false}>
@@ -75,6 +83,19 @@
       </div>
     </div>
   </section>
+
+  <section class="stats">
+    <h2>Stats</h2>
+    <p class="sub">Your reading at a glance.</p>
+    <div class="tiles">
+      {#each stats as s}
+        <div class="tile">
+          <div class="num">{s.value}</div>
+          <div class="lbl">{s.label}</div>
+        </div>
+      {/each}
+    </div>
+  </section>
 </Page>
 
 <style>
@@ -106,4 +127,10 @@
   .time { font-size: 56px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
   .of { margin-bottom: 18px; font-size: 14px; }
   .pill { padding: 10px 28px; border-radius: 999px; background: var(--selected); font-weight: 600; }
+
+  .stats { margin-top: 40px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; }
+  .tile { padding: 20px; border-radius: 14px; background: var(--surface); }
+  .num { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+  .lbl { margin-top: 4px; color: var(--muted); font-size: 14px; }
 </style>

@@ -5,6 +5,10 @@ description = "Leafbug — pembaca buku EPUB & PDF"
 authors = ["Codeplay"]
 edition = "2024"
 
+[[bin]]
+name = "Leafbug"
+path = "src/main.rs"
+
 [lib]
 name = "leafbug_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -22,14 +26,14 @@ serde_json = "1"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 sha2 = "0.11.3"
 walkdir = "2.5.1"
-trash = "5"
+# TODO: aktifkan saat fiturnya dibuat: trash = "5"
 thiserror = "2.0.21"
-epub = "2.1"
+# TODO: aktifkan saat fiturnya dibuat: epub = "2.1"
 tokio = { version = "1.54.1", features = ["full"] }
-axum = "0.8.9"
-futures-util = "0.3.34"
-local-ip-address = "0.6.13"
-qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+# TODO: aktifkan saat fiturnya dibuat: axum = "0.8.9"
+# TODO: aktifkan saat dipakai: futures-util = "0.3.34"
+# TODO: aktifkan saat fiturnya dibuat: local-ip-address = "0.6.13"
+# TODO: aktifkan saat fiturnya dibuat: qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 
 [profile.release]
 codegen-units = 1

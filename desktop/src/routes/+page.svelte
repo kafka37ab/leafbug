@@ -4,22 +4,25 @@
   import Sidebar from "$lib/Sidebar.svelte";
   import Library from "$lib/Library.svelte";
   import Home from "$lib/Home.svelte";
-  import Highlights from "$lib/Highlights.svelte";
   import Import from "$lib/Import.svelte";
+  import Soon from "$lib/Soon.svelte";
   import Reader from "$lib/Reader.svelte";
 
   const titles: Record<string, string> = {
     home: "Home",
     import: "Import",
+    share: "Share",
     all: "All",
     want: "Want to Read",
     finished: "Finished",
     books: "Books",
     pdfs: "PDFs",
     loved: "Loved",
-    highlights: "Highlights",
+    notes: "Notes",
+    articles: "Articles",
     deleted: "Recently Deleted",
   };
+  const soonViews = ["articles", "notes", "share"];
   const libraryViews = ["all", "want", "finished", "books", "pdfs", "loved", "deleted"];
 
   let view = $state("home");
@@ -58,8 +61,8 @@
         <Library filter={view} {title} {query} {onback} onopen={open} />
       {:else if view === "home"}
         <Home {title} {onback} onopen={open} onnavigate={go} />
-      {:else if view === "highlights"}
-        <Highlights {title} {onback} />
+      {:else if soonViews.includes(view)}
+        <Soon {title} {onback} />
       {:else}
         <Import {title} {onback} />
       {/if}

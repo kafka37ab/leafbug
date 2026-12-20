@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+  user-select: none;
+}
+
+button { font: inherit; color: inherit; border: 0; background: none; cursor: default; padding: 0; }
+
+.app { display: grid; grid-template-columns: 264px 1fr; height: 100vh; }
+.hint { color: var(--muted); margin: 0; }
+
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: #48484a; border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }

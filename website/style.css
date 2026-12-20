@@ -1,0 +1,9 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; color: #1d1d1b; background: #fafaf7; line-height: 1.6; }
+.hero { text-align: center; padding: 72px 16px 48px; }
+.hero h1 { margin: 12px 0 4px; font-size: 40px; }
+.hero p { color: #6b6b66; margin: 0 0 20px; }
+.btn { display: inline-block; background: #4f8a3c; color: #fff; padding: 10px 22px; border-radius: 999px; text-decoration: none; }
+main { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+section { margin: 40px 0; }
+footer { text-align: center; color: #6b6b66; padding: 32px; font-size: 13px; }

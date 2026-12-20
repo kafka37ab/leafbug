@@ -1,0 +1,72 @@
+<script lang="ts">
+  import "../dark.css";
+  import "../app.css";
+  import Sidebar from "$lib/Sidebar.svelte";
+  import Library from "$lib/Library.svelte";
+  import Home from "$lib/Home.svelte";
+  import Highlights from "$lib/Highlights.svelte";
+  import Import from "$lib/Import.svelte";
+  import Reader from "$lib/Reader.svelte";
+
+  const titles: Record<string, string> = {
+    home: "Home",
+    import: "Import",
+    all: "All",
+    want: "Want to Read",
+    finished: "Finished",
+    books: "Books",
+    pdfs: "PDFs",
+    loved: "Loved",
+    highlights: "Highlights",
+    deleted: "Recently Deleted",
+  };
+  const libraryViews = ["all", "want", "finished", "books", "pdfs", "loved", "deleted"];
+
+  let view = $state("home");
+  let trail = $state<string[]>([]);
+  let query = $state("");
+  let openBookId = $state<number | null>(null);
+
+  const title = $derived(titles[view] ?? view);
+  const onback = $derived(trail.length ? back : undefined);
+
+  function go(v: string) {
+    if (v === view) return;
+    trail.push(view);
+    view = v;
+  }
+  function back() {
+    const prev = trail.pop();
+    if (prev) view = prev;
+  }
+  function search(q: string) {
+    query = q;
+    if (q && view !== "all") go("all");
+  }
+  function open(id: number) {
+    openBookId = id;
+  }
+</script>
+
+{#if openBookId !== null}
+  <Reader bookId={openBookId} onclose={() => (openBookId = null)} />
+{:else}
+  <div class="app">
+    <Sidebar {view} {query} onselect={go} onsearch={search} />
+    <main>
+      {#if libraryViews.includes(view) || view.startsWith("collection:")}
+        <Library filter={view} {title} {query} {onback} onopen={open} />
+      {:else if view === "home"}
+        <Home {title} {onback} onopen={open} onnavigate={go} />
+      {:else if view === "highlights"}
+        <Highlights {title} {onback} />
+      {:else}
+        <Import {title} {onback} />
+      {/if}
+    </main>
+  </div>
+{/if}
+
+<style>
+  main { min-width: 0; }
+</style>

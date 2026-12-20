@@ -1,0 +1,24 @@
+name: LeafbugCompanion
+options:
+  bundleIdPrefix: com.leafbug
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  LeafbugCompanion:
+    type: application
+    platform: iOS
+    sources: [LeafbugCompanion]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.phoenix.leafbug.companion
+        SWIFT_VERSION: "5.0"
+    info:
+      path: LeafbugCompanion/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSCameraUsageDescription: "Kamera dipakai untuk memindai QR code dari aplikasi desktop."
+        NSLocalNetworkUsageDescription: "Leafbug terhubung ke komputer Anda lewat Wi-Fi lokal."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSBonjourServices:
+          - _leafbug._tcp

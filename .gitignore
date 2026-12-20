@@ -1,0 +1,9 @@
+node_modules/
+target/
+dist/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+*.db
+*.bak*

@@ -1,0 +1,24 @@
+/* Palet gelap ala Everlast (default). light/sepia hanya dipakai di Reader. */
+:root {
+  color-scheme: dark;
+  --bg: #1c1c1e;
+  --sidebar: #252528;
+  --surface: #2a2a2c;
+  --selected: #404042;
+  --seg-active: #4c4c4e;
+  --border: #38383a;
+  --text: #f5f5f7;
+  --muted: #8e8e93;
+  --accent: #3678f6;
+  --radius: 10px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fafaf7; --sidebar: #f0f0ea; --surface: #ffffff; --selected: #e4e4dd; --seg-active: #d8d8d0;
+  --border: #e4e4dd; --text: #1d1d1b; --muted: #6b6b66;
+}
+:root[data-theme="sepia"] {
+  color-scheme: light;
+  --bg: #f4ecd8; --sidebar: #ebe0c4; --surface: #fbf4e2; --selected: #e1d5b8; --seg-active: #d6c9a8;
+  --border: #e1d5b8; --text: #4a3b2a; --muted: #85735c;
+}

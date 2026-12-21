@@ -1,3 +1,4 @@
+use crate::db;
 use serde::Serialize;
 
 const TODO: &str = "belum diimplementasi";
@@ -16,7 +17,29 @@ pub struct Book {
 
 #[tauri::command]
 pub fn list_books() -> Result<Vec<Book>, String> {
-    Ok(vec![]) // TODO: SELECT ... WHERE deleted_at IS NULL
+    let c = db::open().map_err(|e| e.to_string())?;
+    let mut q = c
+        .prepare(
+            "SELECT id, hash, title, author, format, path, favorite, added_at
+             FROM books WHERE deleted_at IS NULL ORDER BY id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| {
+            Ok(Book {
+                id: r.get(0)?,
+                hash: r.get(1)?,
+                title: r.get(2)?,
+                author: r.get(3)?,
+                format: r.get(4)?,
+                path: r.get(5)?,
+                favorite: r.get(6)?,
+                added_at: r.get(7)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    let books: Result<Vec<Book>, _> = rows.collect();
+    books.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -26,7 +49,9 @@ pub fn book_cover(id: i64) -> Result<Option<String>, String> {
 
 #[tauri::command]
 pub fn book_open(id: i64) -> Result<String, String> {
-    Err(TODO.into()) // TODO: kembalikan path file untuk dirender di frontend
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.query_row("SELECT path FROM books WHERE id = ?1", [id], |r| r.get(0))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -36,7 +61,10 @@ pub fn get_favorites() -> Result<Vec<i64>, String> {
 
 #[tauri::command]
 pub fn set_favorite(id: i64, value: bool) -> Result<(), String> {
-    Err(TODO.into())
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute("UPDATE books SET favorite = ?1 WHERE id = ?2", rusqlite::params![value, id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]

@@ -17,19 +17,17 @@
         { id: "home", label: "Home", icon: "home" },
         { id: "import", label: "Import", icon: "download" },
         { id: "share", label: "Share", icon: "qrcode" },
-        { id: "notes", label: "Notes", icon: "highlighter" },
       ],
     },
     {
       label: "Library",
       items: [
-        { id: "all", label: "All", icon: "library" },
+        { id: "all", label: "All", icon: "book" },
         { id: "want", label: "Want to Read", icon: "want" },
         { id: "finished", label: "Finished", icon: "finished" },
-        { id: "books", label: "Books", icon: "book" },
-        { id: "pdfs", label: "PDFs", icon: "pdf" },
-        { id: "articles", label: "Articles", icon: "article" },
-        { id: "loved", label: "Loved", icon: "heart" },
+        { id: "loved", label: "Favorites", icon: "heart" },
+        { id: "collections", label: "Collections", icon: "folder" },
+        { id: "notes", label: "Notes", icon: "ballpen" },
       ],
     },
   ];
@@ -46,14 +44,13 @@
   {#each groups as g}
     <div class="label">{g.label}</div>
     {#each g.items as it}{@render row(it)}{/each}
+    {#if g.label === "Library"}
+      <!-- TODO: dialog nama koleksi -> api.collectionCreate -->
+      <div class="sub">
+        {#each collections as c}{@render row({ ...c, icon: "folder" })}{/each}
+      </div>
+    {/if}
   {/each}
-
-  <div class="label">Collections &amp; Tags</div>
-  {#each collections as it}{@render row(it)}{/each}
-  <!-- TODO: dialog nama koleksi -> api.collectionCreate -->
-  <button class="row">
-    <Icon name="plus" /><span>New Collection</span>
-  </button>
 
   <div class="label">More</div>
   {#each more as it}{@render row(it)}{/each}
@@ -71,4 +68,5 @@
   .row { display: flex; align-items: center; gap: 12px; width: 100%; height: 34px; margin-bottom: 3px; padding: 0 12px; border-radius: 8px; font-weight: 500; text-align: left; }
   .row :global(svg) { color: var(--accent); }
   .row.active { background: var(--selected); }
+  .sub { padding-left: 22px; }
 </style>

@@ -6,7 +6,10 @@
   import Home from "$lib/Home.svelte";
   import Import from "$lib/Import.svelte";
   import Soon from "$lib/Soon.svelte";
+  import Share from "$lib/Share.svelte";
+  import Collections from "$lib/Collections.svelte";
   import Reader from "$lib/Reader.svelte";
+  import { syncImported } from "$lib/imported";
 
   const titles: Record<string, string> = {
     home: "Home",
@@ -17,13 +20,17 @@
     finished: "Finished",
     books: "Books",
     pdfs: "PDFs",
-    loved: "Loved",
+    loved: "Favorites",
+    collections: "Collections",
     notes: "Notes",
-    articles: "Articles",
     deleted: "Recently Deleted",
   };
-  const soonViews = ["articles", "notes", "share"];
+  const soonViews = ["notes"];
   const libraryViews = ["all", "want", "finished", "books", "pdfs", "loved", "deleted"];
+
+  $effect(() => {
+    syncImported().catch(console.error);
+  });
 
   let view = $state("home");
   let trail = $state<string[]>([]);
@@ -31,7 +38,7 @@
   let openBookId = $state<number | null>(null);
 
   const title = $derived(titles[view] ?? view);
-  const onback = $derived(trail.length ? back : undefined);
+  const onback = $derived(view.startsWith("collection:") && trail.length ? back : undefined);
 
   function go(v: string) {
     if (v === view) return;
@@ -61,6 +68,10 @@
         <Library filter={view} {title} {query} {onback} onopen={open} />
       {:else if view === "home"}
         <Home {title} {onback} onopen={open} onnavigate={go} />
+      {:else if view === "collections"}
+        <Collections {title} {onback} />
+      {:else if view === "share"}
+        <Share />
       {:else if soonViews.includes(view)}
         <Soon {title} {onback} />
       {:else}

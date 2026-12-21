@@ -1,6 +1,7 @@
 <script lang="ts">
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
+  import { isFav } from "./favorites.svelte";
   import { sample, type Sample } from "./sample";
 
   let { filter, title, query = "", onback, onopen }: {
@@ -19,21 +20,44 @@
   ];
   let sort = $state<Sort>("recent");
 
+  type Kind = "all" | "book" | "pdf";
+  const kinds: { id: Kind; label: string }[] = [
+    { id: "all", label: "All" },
+    { id: "book", label: "Books" },
+    { id: "pdf", label: "PDFs" },
+  ];
+  const initialKind = (f: string): Kind => (f === "books" ? "book" : f === "pdfs" ? "pdf" : "all");
+  let picked = $state<Kind | null>(null);
+  const kind = $derived(picked ?? initialKind(filter));
+  $effect(() => {
+    void filter;
+    picked = null;
+  });
+
   function match(b: Sample): boolean {
     switch (filter) {
-      case "all": return true;
+      case "all":
+      case "books":
+      case "pdfs":
+        return true;
       case "want": return b.status === "want";
       case "finished": return b.status === "finished";
-      case "books": return b.format === "epub";
-      case "pdfs": return b.format === "pdf";
-      case "loved": return b.favorite;
+      case "loved": return isFav(b);
       default: return false; // deleted, collection:* -> TODO
+    }
+  }
+
+  function matchKind(b: Sample): boolean {
+    switch (kind) {
+      case "book": return b.format === "epub";
+      case "pdf": return b.format === "pdf";
+      default: return true;
     }
   }
 
   const books = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    const list = sample.filter((b) => match(b) && (!q || `${b.title} ${b.author}`.toLowerCase().includes(q)));
+    const list = sample.filter((b) => match(b) && matchKind(b) && (!q || `${b.title} ${b.author}`.toLowerCase().includes(q)));
     if (sort === "title") return list.sort((a, b) => a.title.localeCompare(b.title));
     if (sort === "author") return list.sort((a, b) => (a.author ?? "").localeCompare(b.author ?? ""));
     return list.sort((a, b) => b.id - a.id);
@@ -49,16 +73,23 @@
     </div>
   {/snippet}
 
+  <div class="chips">
+    {#each kinds as k}
+      <button class={["chip", kind === k.id && "on"]} onclick={() => (picked = k.id)}>{k.label}</button>
+    {/each}
+  </div>
+
   {#if books.length === 0}
     <p class="hint">No books here yet.</p>
   {:else}
     <div class="grid">
       {#each books as b (b.id)}
-        <button class="card" onclick={() => onopen(b.id)}>
-          <div class="cv"><Cover book={b} /></div>
+        <div class="card" role="button" tabindex="0" onclick={() => onopen(b.id)}
+          onkeydown={(e) => e.key === "Enter" && e.target === e.currentTarget && onopen(b.id)}>
+          <div class="cv"><Cover book={b} lovable /></div>
           <div class="name">{b.title}</div>
           <div class="author">{b.author}</div>
-        </button>
+        </div>
       {/each}
     </div>
   {/if}
@@ -71,6 +102,9 @@
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .author { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+  .chips { display: flex; gap: 8px; margin: 0 0 24px; }
+  .chip { padding: 6px 16px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 14px; font-weight: 500; }
+  .chip.on { background: var(--seg-active); color: var(--text); }
   .seg { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); }
   .seg button { padding: 5px 14px; border-radius: 999px; font-size: 14px; }
   .seg button.on { background: var(--seg-active); }

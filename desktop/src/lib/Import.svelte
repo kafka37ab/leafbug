@@ -3,24 +3,40 @@
   import { syncImported } from "./imported";
   import type { Sample } from "./sample";
 
-  // Disimpan di level modul: tetap ada saat pindah menu.
-  const job = $state({ done: 0, total: 0, skipped: 0, failed: 0, added: [] as Sample[] });
+  type Slot = { key: number; name: string; book?: Sample };
+
+  // Disimpan di level modul: unggahan tetap jalan saat pindah menu.
+  const job = $state({ done: 0, total: 0, skipped: 0, failed: 0, slots: [] as Slot[] });
   let queue = Promise.resolve();
+  let nextKey = 0;
 
   function add(paths: string[]) {
     if (job.done === job.total) Object.assign(job, { done: 0, total: 0, skipped: 0, failed: 0 });
     job.total += paths.length;
-    for (const path of paths) {
+
+    const incoming = paths.map((path) => ({
+      path,
+      key: nextKey++,
+      name: (path.split("/").pop() ?? path).replace(/\.(epub|pdf)$/i, ""),
+    }));
+    // urutan sama dengan Library: yang terbaru di kiri atas
+    job.slots.unshift(...incoming.map(({ key, name }) => ({ key, name })).reverse());
+
+    for (const { path, key } of incoming) {
       queue = queue.then(async () => {
+        let book: Sample | undefined;
         try {
           const r = await api.importBooks([path]);
           job.skipped += r.skipped_duplicates;
           job.failed += r.failed.length;
-          if (r.added) job.added.unshift(...(await syncImported()));
+          if (r.added) book = (await syncImported()).at(-1);
         } catch (e) {
           console.error(e);
           job.failed += 1;
         }
+        const slot = job.slots.find((s) => s.key === key);
+        if (slot && book) slot.book = book;
+        else job.slots = job.slots.filter((s) => s.key !== key);
         job.done += 1;
       });
     }
@@ -32,6 +48,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
+  import { cover } from "./sample";
   let { title, onback }: { title: string; onback?: () => void } = $props();
 
   let dragging = $state(false);
@@ -39,17 +56,17 @@
   // mulai dari layar kosong lagi, kecuali unggahan masih berjalan
   onMount(() => {
     if (job.done === job.total) {
-      Object.assign(job, { done: 0, total: 0, skipped: 0, failed: 0, added: [] });
+      Object.assign(job, { done: 0, total: 0, skipped: 0, failed: 0, slots: [] });
     }
   });
-  const busy = $derived(job.done < job.total);
-  const summary = $derived.by(() => {
-    if (!job.total) return "Drag EPUB or PDF files from Finder.";
-    if (busy) return `Adding ${job.done + 1} of ${job.total}…`;
-    const parts = [`Added ${job.total - job.skipped - job.failed} of ${job.total}`];
+
+  const status = $derived.by(() => {
+    if (job.done < job.total) return `Adding ${job.done + 1} of ${job.total}…`;
+    const n = job.slots.length;
+    const parts = n ? [`${n} ${n === 1 ? "book" : "books"}`] : [];
     if (job.skipped) parts.push(`${job.skipped} already in your library`);
     if (job.failed) parts.push(`${job.failed} couldn't be added`);
-    return parts.join(", ") + ".";
+    return parts.join(", ");
   });
 
   $effect(() => {
@@ -65,31 +82,25 @@
   });
 </script>
 
-<Page {title} {onback}
-  count={job.added.length ? `${job.added.length} ${job.added.length === 1 ? "book" : "books"}` : ""}>
-  <div class="drop" class:dragging class:filled={job.added.length > 0}>
-    {#if !job.added.length}
+<Page {title} {onback} count={status}>
+  <div class="drop" class:dragging class:filled={job.slots.length > 0}>
+    {#if job.slots.length === 0}
       <h2>{dragging ? "Release to Add" : "Drop Books Here"}</h2>
-    {/if}
-    {#if !job.added.length || busy || job.skipped || job.failed}
-      <p>{summary}</p>
-    {/if}
-    {#if busy}
-      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax={job.total} aria-valuenow={job.done}>
-        <div style:width="{Math.max(5, (job.done / job.total) * 100)}%"></div>
+      <p>Drag EPUB or PDF files from Finder.</p>
+    {:else}
+      <div class="grid">
+        {#each job.slots as slot (slot.key)}
+          <div class="item">
+            {#if slot.book}
+              <div class="sharpen"><Cover book={slot.book} /></div>
+            {:else}
+              <div class="waiting" role="img" aria-label="Adding {slot.name}" style:--art={cover(slot.name)}></div>
+            {/if}
+            <div class="name">{slot.book?.title ?? slot.name}</div>
+          </div>
+        {/each}
       </div>
     {/if}
-
-    {#if job.added.length}
-    <div class="grid">
-      {#each job.added as b (b.id)}
-        <div class="item">
-          <Cover book={b} />
-          <div class="name">{b.title}</div>
-        </div>
-      {/each}
-    </div>
-  {/if}
   </div>
 </Page>
 
@@ -100,14 +111,27 @@
     background: rgba(128, 128, 128, 0.07);
     box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.14);
   }
+  .drop.filled { justify-content: flex-start; align-items: stretch; }
   .drop.dragging { background: rgba(10, 132, 255, 0.1); box-shadow: inset 0 0 0 2px #0a84ff; }
   h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
   p { margin: 0; font-size: 13px; color: #8e8e93; }
-  .bar { width: min(320px, 70%); height: 6px; margin-top: 16px; border-radius: 6px; background: rgba(128, 128, 128, 0.25); overflow: hidden; }
-  .bar div { height: 100%; background: #0a84ff; transition: width 0.25s; }
-  .drop.filled { justify-content: flex-start; align-items: stretch; }
-  .filled p, .filled .bar { align-self: center; margin: 0 0 20px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; gap: 28px 24px; }
   .item { min-width: 0; }
   .name { margin-top: 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .waiting { position: relative; overflow: hidden; aspect-ratio: 2 / 3; border-radius: var(--radius); }
+  .waiting::before {
+    content: ""; position: absolute; inset: -24px; filter: blur(18px);
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.45), transparent 30%),
+      radial-gradient(circle at 70% 70%, rgba(0, 0, 0, 0.45), transparent 35%),
+      var(--art);
+    animation: breathe 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes breathe { from { opacity: 0.45; } to { opacity: 0.8; } }
+  .sharpen { animation: sharpen 1.6s ease-out backwards; }
+  @keyframes sharpen {
+    from { filter: blur(20px); opacity: 0.6; clip-path: inset(0 round 10px); }
+    to { filter: blur(0); opacity: 1; clip-path: inset(0 round 10px); }
+  }
+  @media (prefers-reduced-motion: reduce) { .waiting::before, .sharpen { animation: none; } }
 </style>

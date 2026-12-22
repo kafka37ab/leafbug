@@ -38,6 +38,8 @@ export const api = {
   deleteAnnotation: (id: number) => invoke<void>("delete_annotation", { id }),
 
   // transfer iOS
+  isMobile: () => invoke<boolean>("is_mobile"),
+  syncFromDesktop: (url: string) => invoke<ImportReport>("sync_from_desktop", { url }),
   startSession: () => invoke<SessionInfo>("start_session"),
   sessionStatus: () => invoke<string>("session_status"),
 };

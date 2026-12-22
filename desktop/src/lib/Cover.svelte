@@ -47,5 +47,6 @@
   .heart { position: absolute; top: 8px; right: 8px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
   .love { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 0.15s, transform 0.15s; }
   .art:hover .love, .love.on, .love:focus-visible { opacity: 1; }
+  @media (hover: none) { .love { opacity: 1; } }
   .love:hover { transform: scale(1.12); }
 </style>

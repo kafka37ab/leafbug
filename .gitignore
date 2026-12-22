@@ -7,3 +7,6 @@ xcuserdata/
 DerivedData/
 *.db
 *.bak*
+desktop/src-tauri/gen/
+.icon-backup/
+desktop/.icon-backup/

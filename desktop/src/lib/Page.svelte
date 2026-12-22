@@ -2,13 +2,14 @@
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
 
-  let { title, count, onback, actions, children }: {
+  let { title, count, onback, actions, children, noScrollbar = false }: {
     title: string;
     count?: string;
     onback?: () => void;
     actions?: Snippet;
     children: Snippet;
     rule?: boolean;
+    noScrollbar?: boolean;
   } = $props();
 </script>
 
@@ -24,7 +25,7 @@
     <div class="actions">{@render actions?.()}</div>
   </header>
 
-  <div class="scroll">
+  <div class={["scroll", noScrollbar && "bare"]}>
     {@render children()}
   </div>
 </section>
@@ -37,6 +38,8 @@
   h1 { margin: 0; font-size: 26px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; }
   .actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
   .scroll { flex: 1; overflow-y: auto; padding: 8px 40px 48px; }
-  h1, .count { align-self: baseline; }
+  h1, .count, .actions { align-self: baseline; }
   .count { color: var(--muted); font-size: 14px; font-weight: 600; }
+  .scroll.bare { scrollbar-width: none; }
+  .scroll.bare::-webkit-scrollbar { display: none; }
 </style>

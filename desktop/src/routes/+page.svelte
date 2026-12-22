@@ -6,7 +6,9 @@
   import Home from "$lib/Home.svelte";
   import Import from "$lib/Import.svelte";
   import Soon from "$lib/Soon.svelte";
-  import Share from "$lib/Share.svelte";
+  import Connect from "$lib/Connect.svelte";
+  import Scan from "$lib/Scan.svelte";
+  import { api } from "$lib/api";
   import Collections from "$lib/Collections.svelte";
   import Reader from "$lib/Reader.svelte";
   import { syncImported } from "$lib/imported";
@@ -14,7 +16,7 @@
   const titles: Record<string, string> = {
     home: "Home",
     import: "Import",
-    share: "Share",
+    connect: "Connect",
     all: "All",
     want: "Want to Read",
     finished: "Finished",
@@ -32,12 +34,23 @@
     syncImported().catch(console.error);
   });
 
+  let mobile = $state(false);
+  api.isMobile().then((m) => {
+    mobile = m;
+    if (m) document.documentElement.dataset.mobile = "1";
+  }).catch(console.error);
+
   let view = $state("home");
   let trail = $state<string[]>([]);
   let query = $state("");
   let openBookId = $state<number | null>(null);
 
   const title = $derived(titles[view] ?? view);
+
+  // iPad: Home dan Connect sudah diberi nama oleh tab di atas, judul besar tidak perlu
+  $effect(() => {
+    document.documentElement.toggleAttribute("data-notitle", mobile && (view === "home" || view === "connect"));
+  });
   const onback = $derived(view.startsWith("collection:") && trail.length ? back : undefined);
 
   function go(v: string) {
@@ -62,7 +75,7 @@
   <Reader bookId={openBookId} onclose={() => (openBookId = null)} />
 {:else}
   <div class="app">
-    <Sidebar {view} {query} onselect={go} onsearch={search} />
+    <Sidebar {view} {query} {mobile} onselect={go} onsearch={search} />
     <main>
       {#if libraryViews.includes(view) || view.startsWith("collection:")}
         <Library filter={view} {title} {query} {onback} onopen={open} />
@@ -70,8 +83,8 @@
         <Home {title} {onback} onopen={open} onnavigate={go} />
       {:else if view === "collections"}
         <Collections {title} {onback} />
-      {:else if view === "share"}
-        <Share />
+      {:else if view === "connect"}
+        {#if mobile}<Scan {title} />{:else}<Connect />{/if}
       {:else if soonViews.includes(view)}
         <Soon {title} {onback} />
       {:else}

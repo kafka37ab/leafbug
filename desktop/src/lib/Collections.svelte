@@ -9,11 +9,16 @@
   const names = ["Weekend Reads", "For Research", "Indonesian Classics", "Travel Companions"];
   const collections = names.map((name, i) => ({
     id: i,
+    books: i + 2,
     cover: { ...sample[i % sample.length], title: name, author: `${i + 2} books`, favorite: false },
   }));
+  const total = collections.reduce((n, c) => n + c.books, 0);
 </script>
 
-<Page {title} {onback}>
+<Page {title} {onback} count={`${total} ${total === 1 ? "book" : "books"}`}>
+  {#snippet actions()}
+    <button class="new-collection">New</button>
+  {/snippet}
   <div class="grid">
     {#each collections as c (c.id)}
       <div class="card">

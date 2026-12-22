@@ -2,16 +2,24 @@
 
 mod annotations;
 mod books;
+#[cfg(mobile)]
+mod client;
 mod collections;
 mod db;
 mod hashing;
 mod library;
 mod progress;
+#[cfg(desktop)]
 mod server;
+
+#[tauri::command]
+fn is_mobile() -> bool {
+    cfg!(mobile)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -22,12 +30,20 @@ pub fn run() {
                 let _ = w.show();
                 let _ = w.set_focus();
             }
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
+            #[cfg(desktop)]
+            app.manage(server::AppState::default());
             Ok(())
         })
-        .manage(server::AppState::default())
         .invoke_handler(tauri::generate_handler![
+            is_mobile,
+            #[cfg(desktop)]
             server::start_session,
+            #[cfg(desktop)]
             server::session_status,
+            #[cfg(mobile)]
+            client::sync_from_desktop,
             books::list_books,
             books::book_cover,
             books::book_open,
@@ -51,6 +67,8 @@ pub fn run() {
             annotations::add_annotation,
             annotations::delete_annotation,
         ])
+        ;
+    builder
         .run(tauri::generate_context!())
         .expect("error while running Leafbug");
 }

@@ -20,3 +20,22 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: def
 
 ::-webkit-scrollbar { width: 10px; }
 ::-webkit-scrollbar-thumb { background: #48484a; border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
+
+/* iPad: menu di atas, bukan di samping */
+:root[data-mobile] .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+:root[data-mobile] section.page { height: 100%; }
+:root[data-mobile] section.page > .bar { padding-top: 20px; }
+:root[data-mobile] .reader > header { padding-left: 16px; }
+/* iPad: tanpa chip All/Books/PDFs, semua buku dan PDF tampil sekaligus */
+:root[data-mobile] .chips { display: none; }
+/* iPad: Home dan Connect tanpa judul besar */
+:root[data-mobile][data-notitle] section.page > .bar { display: none; }
+:root[data-mobile][data-notitle] section.page > .scroll { padding-top: 16px; }
+/* iPad: animasi saat geser antar bagian Library */
+@keyframes swipe-next { from { opacity: 0; transform: translateX(48px); } to { opacity: 1; transform: none; } }
+@keyframes swipe-prev { from { opacity: 0; transform: translateX(-48px); } to { opacity: 1; transform: none; } }
+:root[data-swipe="next"] section.page > .scroll { animation: swipe-next 0.28s ease-out; }
+:root[data-swipe="prev"] section.page > .scroll { animation: swipe-prev 0.28s ease-out; }
+/* iPad: tombol "New" di halaman Collections (sementara placeholder) */
+.new-collection { display: none; }
+:root[data-mobile] .new-collection { display: inline-flex; align-items: center; height: 34px; padding: 0 18px; border-radius: 999px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; }

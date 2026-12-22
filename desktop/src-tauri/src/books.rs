@@ -3,7 +3,7 @@ use serde::Serialize;
 
 const TODO: &str = "belum diimplementasi";
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, serde::Deserialize, Clone)]
 pub struct Book {
     pub id: i64,
     pub hash: String,
@@ -32,7 +32,7 @@ pub fn list_books() -> Result<Vec<Book>, String> {
                 title: r.get(2)?,
                 author: r.get(3)?,
                 format: r.get(4)?,
-                path: r.get(5)?,
+                path: db::resolve(r.get(5)?),
                 favorite: r.get(6)?,
                 added_at: r.get(7)?,
             })
@@ -51,6 +51,7 @@ pub fn book_cover(id: i64) -> Result<Option<String>, String> {
 pub fn book_open(id: i64) -> Result<String, String> {
     let c = db::open().map_err(|e| e.to_string())?;
     c.query_row("SELECT path FROM books WHERE id = ?1", [id], |r| r.get(0))
+        .map(db::resolve)
         .map_err(|e| e.to_string())
 }
 

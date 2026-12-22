@@ -13,7 +13,7 @@ pub struct ImportReport {
 }
 
 /// true = ditambahkan, false = sudah ada di library.
-fn import_one(c: &Connection, src: &Path, dir: &Path) -> Result<bool, String> {
+pub(crate) fn import_one(c: &Connection, src: &Path, dir: &Path) -> Result<bool, String> {
     let ext = src
         .extension()
         .and_then(|e| e.to_str())

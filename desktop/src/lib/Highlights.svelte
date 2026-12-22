@@ -5,5 +5,5 @@
 </script>
 
 <Page {title} {onback}>
-  <p class="hint">Your highlights and notes will appear here.</p>
+  <p class="hint">Your highlights will appear here.</p>
 </Page>

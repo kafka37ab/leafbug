@@ -15,6 +15,16 @@ pub fn library_dir() -> PathBuf {
     home().join("Documents/Leafbug")
 }
 
+/// Di iOS folder aplikasi bisa pindah setelah update, jadi path disusun ulang.
+pub fn resolve(path: String) -> String {
+    if cfg!(target_os = "ios") {
+        if let Some(name) = std::path::Path::new(&path).file_name() {
+            return library_dir().join("Books").join(name).to_string_lossy().into_owned();
+        }
+    }
+    path
+}
+
 pub fn open() -> Result<Connection> {
     let _ = std::fs::create_dir_all(data_dir());
     Connection::open(data_dir().join("leafbug.db"))

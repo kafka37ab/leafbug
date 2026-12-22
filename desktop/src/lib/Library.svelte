@@ -64,7 +64,7 @@
   });
 </script>
 
-<Page {title} {onback}>
+<Page {title} {onback} count={["all", "want", "finished", "loved"].includes(filter) ? `${books.length} ${books.length === 1 ? "book" : "books"}` : undefined} noScrollbar={filter === "all"}>
   {#snippet actions()}
     <div class="seg">
       {#each sorts as s}
@@ -105,7 +105,7 @@
   .chips { display: flex; gap: 8px; margin: 0 0 24px; }
   .chip { padding: 6px 16px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 14px; font-weight: 500; }
   .chip.on { background: var(--seg-active); color: var(--text); }
-  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); }
-  .seg button { padding: 5px 14px; border-radius: 999px; font-size: 14px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); }
+  .seg button { padding: 5px 16px; border-radius: 999px; font-size: 14px; line-height: 20px; text-align: center; }
   .seg button.on { background: var(--seg-active); }
 </style>

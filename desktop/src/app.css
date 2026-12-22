@@ -38,4 +38,11 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: def
 :root[data-swipe="prev"] section.page > .scroll { animation: swipe-prev 0.28s ease-out; }
 /* iPad: tombol "New" di halaman Collections (sementara placeholder) */
 .new-collection { display: none; }
-:root[data-mobile] .new-collection { display: inline-flex; align-items: center; height: 34px; padding: 0 18px; border-radius: 999px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 600; }
+:root[data-mobile] .new-collection { display: inline-flex; align-items: center; height: 34px; padding: 0 18px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 15px; font-weight: 600; }
+/* iPad: tanpa judul dan penulis di bawah cover; barisnya dipakai pill NEW */
+:root[data-mobile] .grid > .card[role="button"] .name,
+:root[data-mobile] .grid > .card[role="button"] .author { display: none; }
+:root[data-mobile] .grid > .card[role="button"] .cv { margin-bottom: 36px; }
+/* iPad: tanpa kilatan abu-abu saat jari diangkat */
+:root[data-mobile] * { -webkit-tap-highlight-color: transparent; }
+:root[data-mobile] .card:focus { outline: none; }

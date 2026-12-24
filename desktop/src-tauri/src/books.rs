@@ -1,7 +1,6 @@
 use crate::db;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
-
-const TODO: &str = "belum diimplementasi";
 
 #[derive(Serialize, serde::Deserialize, Clone)]
 pub struct Book {
@@ -15,15 +14,11 @@ pub struct Book {
     pub added_at: i64,
 }
 
-#[tauri::command]
-pub fn list_books() -> Result<Vec<Book>, String> {
-    let c = db::open().map_err(|e| e.to_string())?;
-    let mut q = c
-        .prepare(
-            "SELECT id, hash, title, author, format, path, favorite, added_at
-             FROM books WHERE deleted_at IS NULL ORDER BY id",
-        )
-        .map_err(|e| e.to_string())?;
+fn query_books(c: &Connection, filter: &str) -> Result<Vec<Book>, String> {
+    let sql = format!(
+        "SELECT id, hash, title, author, format, path, favorite, added_at FROM books WHERE {filter}"
+    );
+    let mut q = c.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = q
         .query_map([], |r| {
             Ok(Book {
@@ -40,6 +35,12 @@ pub fn list_books() -> Result<Vec<Book>, String> {
         .map_err(|e| e.to_string())?;
     let books: Result<Vec<Book>, _> = rows.collect();
     books.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_books() -> Result<Vec<Book>, String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    query_books(&c, "deleted_at IS NULL ORDER BY id")
 }
 
 #[tauri::command]
@@ -68,22 +69,67 @@ pub fn set_favorite(id: i64, value: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Hapus lunak: buku pindah ke Recently Deleted dan masih bisa dikembalikan.
 #[tauri::command]
 pub fn delete_book(id: i64) -> Result<(), String> {
-    Err(TODO.into()) // TODO: set deleted_at (soft delete)
+    if cfg!(target_os = "ios") {
+        return Err("Manage books on your Mac".into());
+    }
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute(
+        "UPDATE books SET deleted_at = strftime('%s','now') WHERE id = ?1 AND deleted_at IS NULL",
+        [id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
 pub fn get_deleted() -> Result<Vec<Book>, String> {
-    Ok(vec![])
+    let c = db::open().map_err(|e| e.to_string())?;
+    query_books(&c, "deleted_at IS NOT NULL ORDER BY deleted_at DESC")
 }
 
 #[tauri::command]
 pub fn recover_book(id: i64) -> Result<(), String> {
-    Err(TODO.into())
+    if cfg!(target_os = "ios") {
+        return Err("Manage books on your Mac".into());
+    }
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute("UPDATE books SET deleted_at = NULL WHERE id = ?1", [id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Hapus permanen: baris database, data terkait, dan salinan file di folder library.
+pub(crate) fn purge_row(c: &Connection, id: i64) -> Result<(), String> {
+    let path: Option<String> = c
+        .query_row("SELECT path FROM books WHERE id = ?1", [id], |r| r.get(0))
+        .optional()
+        .map_err(|e| e.to_string())?;
+    for sql in [
+        "DELETE FROM collection_books WHERE book_id = ?1",
+        "DELETE FROM progress WHERE book_id = ?1",
+        "DELETE FROM annotations WHERE book_id = ?1",
+        "DELETE FROM books WHERE id = ?1",
+    ] {
+        c.execute(sql, [id]).map_err(|e| e.to_string())?;
+    }
+    if let Some(path) = path {
+        let path = std::path::PathBuf::from(db::resolve(path));
+        // hanya salinan milik aplikasi yang boleh dihapus, bukan file asli pengguna
+        if path.starts_with(db::library_dir()) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub fn purge_book(id: i64) -> Result<(), String> {
-    Err(TODO.into()) // TODO: hapus baris + file (crate `trash`)
+    if cfg!(target_os = "ios") {
+        return Err("Manage books on your Mac".into());
+    }
+    let c = db::open().map_err(|e| e.to_string())?;
+    purge_row(&c, id)
 }

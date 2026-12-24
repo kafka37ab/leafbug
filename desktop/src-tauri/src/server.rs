@@ -50,6 +50,26 @@ async fn list() -> Result<Json<Vec<books::Book>>, StatusCode> {
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
+#[derive(Serialize)]
+struct Entry {
+    hash: String,
+    deleted: bool,
+}
+
+/// Daftar semua buku di Mac, termasuk yang sudah dihapus, supaya iPad bisa mengikuti.
+async fn manifest() -> Result<Json<Vec<Entry>>, StatusCode> {
+    let c = db::open().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let mut q = c
+        .prepare("SELECT hash, deleted_at IS NOT NULL FROM books")
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let rows = q
+        .query_map([], |r| Ok(Entry { hash: r.get(0)?, deleted: r.get(1)? }))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
 async fn file(Path(id): Path<i64>) -> Result<Vec<u8>, StatusCode> {
     let c = db::open().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let path: String = c
@@ -85,6 +105,7 @@ pub async fn start_session(state: tauri::State<'_, AppState>) -> Result<SessionI
     };
     let app = Router::new()
         .route("/api/books", get(list))
+        .route("/api/manifest", get(manifest))
         .route("/api/books/{id}/file", get(file))
         .layer(middleware::from_fn_with_state(guard, auth));
     tauri::async_runtime::spawn(async move {

@@ -116,14 +116,14 @@
   }
   function clearOutside(e: PointerEvent) {
     if (!selected.length || e.button !== 0) return;
-    if (!(e.target as Element).closest("[data-book], div.bar, .ctx")) selected = [];
+    if (!(e.target as Element).closest("[data-book], div.bar, .ctx, .del")) selected = [];
   }
   async function deleteSelected() {
     const ids = [...selected];
     selected = [];
     for (const id of ids) {
       try {
-        if (id >= IMPORTED) await api.deleteBook(id - IMPORTED);
+        if (id >= IMPORTED) await api.purgeBook(id - IMPORTED);
         const i = sample.findIndex((x) => x.id === id);
         if (i >= 0) sample.splice(i, 1);
       } catch (e) {
@@ -180,6 +180,9 @@
     {#each kinds as k}
       <button class={["chip", kind === k.id && "on"]} onclick={() => (picked = k.id)}>{k.label}</button>
     {/each}
+    {#if selected.length}
+      <button class="chip del" onclick={deleteSelected}>Delete</button>
+    {/if}
   </div>
 
   {#if books.length === 0}
@@ -194,7 +197,7 @@
             instant: selected.length > 0,
             tap: () => activate(b.id),
             doubleTap: () => filter !== "deleted" && toggleFav(b),
-            longPress: () => filter !== "deleted" && beginDrag(b.id),
+            longPress: () => !onMobile() && filter !== "deleted" && beginDrag(b.id),
             dragOver: (id) => filter !== "deleted" && dragTo(id),
           }}
           oncontextmenu={(e) => onctx(e, b)}
@@ -246,6 +249,8 @@
   .card.sel .cv { outline: 3px solid #0a84ff; outline-offset: 4px; border-radius: var(--radius); }
   .bar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-radius: 999px; background: var(--selected); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); white-space: nowrap; }
   .bar .danger { color: #ff6b6b; font-weight: 600; }
+
+  .chip.del { margin-left: auto; color: #ff6b6b; font-weight: 600; }
 
   .seg, .chips { -webkit-user-select: none; user-select: none; }
 

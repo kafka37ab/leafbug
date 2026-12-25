@@ -58,3 +58,12 @@ body {
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* cover grows a little on hover */
+@media (hover: hover) {
+  :has(> .love) { transition: transform 0.18s ease; }
+  :has(> .love):hover { transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :has(> .love) { transition: none; }
+}

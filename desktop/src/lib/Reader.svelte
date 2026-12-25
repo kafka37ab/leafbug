@@ -128,6 +128,7 @@
         await view.display(saved?.locator).catch(() => view.display());
         paint();
         // huruf awal sedikit lebih besar dari bawaan buku
+        view.hooks.content.register((c) => c.addStylesheetRules({ "p, div, span, li, a, blockquote, td": { "font-size": "1em !important" } }));
         view.themes.fontSize(`${loadSize("fontSize", 130)}%`);
         await view.display(here);
         applySize = () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import ReaderSettings from "./ReaderSettings.svelte";
+  import Toolbar from "./Toolbar.svelte";
   import { api } from "./api";
   import { sample } from "./sample";
   import { IMPORTED } from "./imported";
@@ -8,6 +8,29 @@
 
   const name = $derived(sample.find((b) => b.id === bookId)?.title ?? "");
   let stage = $state<HTMLDivElement>();
+  let pageNo = $state(1);
+  let pages = $state(0);
+  let seek: (n: number) => unknown = () => {};
+  let drag = $state<number | null>(null);
+  let held = false;
+  let busy = false;
+  // one page render at a time, always catching up to the latest slider position
+  async function scrub(v: number) {
+    drag = v;
+    held = true;
+    if (busy) return;
+    busy = true;
+    try {
+      let done: number | undefined;
+      while (drag !== null && drag !== done) {
+        done = drag;
+        await seek(done);
+      }
+    } finally {
+      busy = false;
+      if (!held) drag = null;
+    }
+  }
   let status = $state("Opening…");
   let turn = $state<{ prev: () => void; next: () => void } | null>(null);
 
@@ -43,6 +66,7 @@
     const id = bookId;
     const mode = layout; // ganti tata letak = buka ulang di posisi tersimpan
     turn = null;
+    pages = 0;
     applySize = () => {};
     status = "Opening…";
     let closed = false;
@@ -86,6 +110,9 @@
           box.replaceChildren(canvas);
           box.scrollTop = 0;
           status = `Page ${n} of ${doc.numPages}`;
+          pages = doc.numPages;
+          pageNo = n;
+          seek = (v) => { current = v; return draw(); };
           save(String(n), n / doc.numPages);
         };
         const go = (step: number) => {
@@ -117,25 +144,38 @@
         await book.ready;
         const chapters = (book.spine as unknown as { length: number }).length;
         let here = saved?.locator;
+        let cfi = "", chapter = "";
+        const show = () => {
+          const total = book.locations.length();
+          if (total && cfi) {
+            pages = total;
+            pageNo = Number(book.locations.locationFromCfi(cfi)) + 1;
+          }
+          status = total && cfi ? `${chapter} · ` + `Page ${Number(book.locations.locationFromCfi(cfi)) + 1} of ${total}` : chapter;
+        };
         view.on("relocated", (at: { start: { cfi: string; index: number } }) => {
           here = at.start.cfi;
           // perkiraan berdasarkan bab, bukan nomor halaman
           const percent = at.start.index / chapters;
-          status = `Chapter ${at.start.index + 1} of ${chapters}`;
+          cfi = at.start.cfi;
+          chapter = `Chapter ${at.start.index + 1} of ${chapters}`;
+          show();
           save(at.start.cfi, percent);
         });
         view.on("keydown", key); // pintasan juga bekerja saat fokus di dalam halaman
+        view.hooks.content.register((c) => c.addStylesheetRules({ "body *:not(#x):not(h1):not(h2):not(h3):not(sup):not(sub)": { "font-size": "1em !important" } }));
         await view.display(saved?.locator).catch(() => view.display());
         paint();
         // huruf awal sedikit lebih besar dari bawaan buku
-        view.hooks.content.register((c) => c.addStylesheetRules({ "p, div, span, li, a, blockquote, td": { "font-size": "1em !important" } }));
         view.themes.fontSize(`${loadSize("fontSize", 130)}%`);
         await view.display(here);
         applySize = () => {
           view.themes.fontSize(`${size}%`);
           view.display(here); // susun ulang halaman di posisi yang sama
         };
+        seek = (v) => view.display(book.locations.cfiFromLocation(v - 1) as unknown as string);
         turn = { prev: () => view.prev(), next: () => view.next() };
+        book.locations.generate(1600).then(() => { if (!closed) show(); });
       }
     }
 
@@ -150,39 +190,35 @@
   let moved = 0;
   let used = false;
   let usedAt = 0;
-  let last = 0;
+  let peak = 0;
+  let low = Infinity;
+  let dir = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   function wheel(e: WheelEvent) {
     if (!turn || !stage || e.ctrlKey) return;
-    // gerakan selesai kalau trackpad diam sebentar (termasuk sisa momentum)
     clearTimeout(quiet);
-    quiet = setTimeout(() => { moved = 0; used = false; last = 0; }, 120);
+    quiet = setTimeout(() => { moved = 0; used = false; }, 120);
     const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-    // PDF yang lebih tinggi dari layar digulir dulu; halaman berganti di ujungnya
-    // momentum hanya melemah; kalau menguat lagi atau berbalik arah, itu geseran baru
-    const size = Math.abs(delta);
-    const fresh = size > 8 && (size > Math.abs(last) * 1.5 || delta * last < 0);
-    last = delta;
-    if (used && fresh && e.timeStamp - usedAt > 200) {
-      used = false;
-      moved = 0;
+    const speed = Math.abs(delta);
+    if (used) {
+      // a new swipe: reversed, or speeding up again after slowing down
+      const again = speed > 8 && (delta * dir < 0 || speed > low * 2 + 6);
+      if (again && e.timeStamp - usedAt > 150) { used = false; moved = 0; }
+      else if (speed < peak / 2) low = Math.min(low, speed);
+      else if (low === Infinity) peak = Math.max(peak, speed);
     }
     const room = delta > 0 ? stage.scrollHeight - stage.clientHeight - stage.scrollTop : stage.scrollTop;
-    if (!isEpub && room > 1) {
-      used = true;
-      return;
-    }
+    if (!isEpub && room > 1) { moved = 0; return; }
     e.preventDefault();
     if (used) return;
     moved += delta;
     if (Math.abs(moved) < 40) return;
     used = true;
     usedAt = e.timeStamp;
-    // geser ke bawah = halaman berikutnya; ke samping tetap seperti membalik kertas
-    const vertical = Math.abs(e.deltaY) > Math.abs(e.deltaX);
-    // PDF yang sedang digulir: teruskan ke arah gulirnya, jangan dibalik
-    const scrolls = !isEpub && stage.scrollHeight - stage.clientHeight > 1;
-    if (vertical && !scrolls ? moved < 0 : moved > 0) turn.next();
+    peak = speed;
+    low = Infinity;
+    dir = Math.sign(moved);
+    if (moved > 0) turn.next();
     else turn.prev();
   }
 
@@ -203,29 +239,28 @@
 <div class="reader">
   <header data-tauri-drag-region>
     <button onclick={onclose}>← Back</button>
-    <span>{name}</span>
+    <span class="title" title={name}>{name}</span>
     <span class="status">{status}</span>
     {#if turn}
-      <button onclick={() => turn?.prev()} aria-label="Previous page">‹</button>
-      <button onclick={() => turn?.next()} aria-label="Next page">›</button>
+      <Toolbar {layout} {setLayout} {changeSize} {size} epub={isEpub} />
     {/if}
-    {#if isEpub}
-      <button class={["layout", layout === "two" && "on"]} onclick={() => setLayout("two")}>Two pages</button>
-      <button class={["layout", layout === "wide" && "on"]} onclick={() => setLayout("wide")}>Wide</button>
-    {/if}
-    <ReaderSettings />
   </header>
   <div class={["stage", isEpub && "epub"]} bind:this={stage} onwheel={wheel}></div>
+  <input class="scrub" type="range" min="1" max={pages || 1} value={drag ?? pageNo} disabled={!pages} aria-label="Go to page"
+    oninput={(e) => scrub(Number(e.currentTarget.value))}
+    onchange={(e) => { held = false; if (!busy) drag = null; e.currentTarget.blur(); }} />
 </div>
 
 <style>
-  .reader { display: grid; grid-template-rows: auto 1fr; grid-template-columns: 100%; height: 100vh; }
+  .reader { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: 100%; height: 100vh; }
   header { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 84px; border-bottom: 1px solid var(--border); }
   header span { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   header .status { flex: none; max-width: 50%; }
   .stage { overflow: auto; min-height: 0; }
-  .layout { color: var(--muted); }
-  .layout.on { color: inherit; font-weight: 600; }
   /* gerakan trackpad di atas halaman EPUB diteruskan ke aplikasi, bukan ditelan iframe */
   .stage.epub :global(iframe) { pointer-events: none; }
+  header .title { flex: 0 1 auto; min-width: 0; max-width: 32ch; text-overflow: ellipsis; }
+  header .status { margin-left: auto; }
+  header button { flex: none; white-space: nowrap; }
+  .scrub { margin: 6px 24px 12px; accent-color: #8e8e93; }
 </style>

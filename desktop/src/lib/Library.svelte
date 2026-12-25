@@ -10,7 +10,7 @@
   import { IMPORTED, syncImported } from "./imported";
   import { lib } from "./version.svelte";
 
-  let { filter, title, query = "", onback, onopen }: {
+  let { filter, title, query = "", onback, onopen, pick }: { pick?: { added: number[]; onadd: (ids: number[]) => void };
     filter: string;
     title: string;
     query?: string;
@@ -65,7 +65,7 @@
     selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
   }
   function activate(id: number) {
-    if (selected.length) toggleSelect(id);
+    if (pick || selected.length) toggleSelect(id);
     else if (filter !== "deleted") onopen(id);
   }
   let anchor = 0;
@@ -85,7 +85,7 @@
     if (next.join() !== selected.join()) selected = next;
   }
   function clearOutside(e: PointerEvent) {
-    if (!selected.length || e.button !== 0) return;
+    if (pick || !selected.length || e.button !== 0) return;
     if (!(e.target as Element).closest("[data-book], div.bar, .del, .act")) selected = [];
   }
   async function deleteSelected() {
@@ -144,7 +144,7 @@
   const books = $derived.by(() => {
     const q = query.trim().toLowerCase();
     void lib.v;
-    const list = (filter === "deleted" ? deleted : sample).filter((b) => match(b) && matchKind(b) && (!q || `${b.title} ${b.author}`.toLowerCase().includes(q)));
+    const list = (filter === "deleted" ? deleted : sample).filter((b) => match(b) && matchKind(b) && !pick?.added.includes(b.id) && (!q || `${b.title} ${b.author}`.toLowerCase().includes(q)));
     if (sort === "title") return list.sort((a, b) => a.title.localeCompare(b.title));
     if (sort === "author") return list.sort((a, b) => (a.author ?? "").localeCompare(b.author ?? ""));
     return list.sort((a, b) => b.id - a.id);
@@ -167,7 +167,9 @@
       <button class={["chip", kind === k.id && "on"]} onclick={() => (picked = k.id)}>{k.label}</button>
     {/each}
     {#if selected.length}
-      {#if filter === "deleted"}
+      {#if pick}
+        <button class="chip act add" onclick={() => pick.onadd([...selected])}>Add {selected.length}</button>
+      {:else if filter === "deleted"}
         <button class="chip act recover" onclick={() => actOnDeleted("recover")}>Recover</button>
         <button class="chip act purge" onclick={() => actOnDeleted("purge")}>Delete</button>
       {:else}
@@ -190,7 +192,7 @@
             dragOver: (id) => dragTo(id),
           }}
           onkeydown={(e) => e.key === "Enter" && e.target === e.currentTarget && activate(b.id)}>
-          <div class="cv"><Cover book={b} lovable={filter !== "deleted"} /></div>
+          <div class="cv"><Cover book={b} lovable={filter !== "deleted" && !pick} /></div>
           <div class="name">{b.title}</div>
           <div class="author">{b.author}</div>
         </div>
@@ -203,7 +205,7 @@
   <div class="bar">
     <span>{selected.length} selected</span>
     <button onclick={() => (selected = [])}>Cancel</button>
-    {#if filter !== "deleted"}
+    {#if filter !== "deleted" && !pick}
       <button class="danger" onclick={deleteSelected}>Delete</button>
     {/if}
   </div>
@@ -234,4 +236,5 @@
   .trashed :global(.heart) { display: none; }
   .chip.recover { margin-left: auto; color: var(--text); font-weight: 600; }
   .chip.purge { color: #ff6b6b; font-weight: 600; }
+  .chip.add { margin-left: auto; background: #0a84ff; color: #fff; font-weight: 600; }
 </style>

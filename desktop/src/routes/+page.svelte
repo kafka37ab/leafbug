@@ -10,6 +10,7 @@
   import Scan from "$lib/Scan.svelte";
   import { api } from "$lib/api";
   import Collections from "$lib/Collections.svelte";
+  import CollectionDetail from "$lib/CollectionDetail.svelte";
   import Reader from "$lib/Reader.svelte";
   import { syncImported } from "$lib/imported";
 
@@ -45,7 +46,8 @@
   let query = $state("");
   let openBookId = $state<number | null>(null);
 
-  const title = $derived(titles[view] ?? view);
+  let collectionName = $state("");
+  const title = $derived(view.startsWith("collection:") ? collectionName : (titles[view] ?? view));
 
   // iPad: Home dan Connect sudah diberi nama oleh tab di atas, judul besar tidak perlu
   $effect(() => {
@@ -57,6 +59,10 @@
     if (v === view) return;
     trail.push(view);
     view = v;
+  }
+  function openCollection(key: number, name: string) {
+    collectionName = name;
+    go(`collection:${key}`);
   }
   function back() {
     const prev = trail.pop();
@@ -77,12 +83,14 @@
   <div class="app">
     <Sidebar {view} {query} {mobile} onselect={go} onsearch={search} />
     <main>
-      {#if libraryViews.includes(view) || view.startsWith("collection:")}
+      {#if libraryViews.includes(view)}
         <Library filter={view} {title} {query} {onback} onopen={open} />
       {:else if view === "home"}
         <Home {title} {onback} onopen={open} onnavigate={go} />
       {:else if view === "collections"}
-        <Collections {title} {onback} />
+        <Collections {title} {onback} onopen={openCollection} />
+      {:else if view.startsWith("collection:")}
+        {#key view}<CollectionDetail id={Number(view.slice("collection:".length))} {title} {onback} onopen={open} />{/key}
       {:else if view === "connect"}
         {#if mobile}<Scan {title} ondone={() => go("all")} />{:else}<Connect />{/if}
       {:else if soonViews.includes(view)}

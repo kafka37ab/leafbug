@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isFinished } from "./finished";
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
   import { isFav } from "./favorites.svelte";
@@ -126,7 +127,7 @@
       case "pdfs":
         return true;
       case "want": return isWant(b);
-      case "finished": return b.status === "finished";
+      case "finished": return b.status === "finished" || isFinished(b.id);
       case "loved": return isFav(b);
       case "deleted": return true;
       default: return false; // collection:* -> TODO

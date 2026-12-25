@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { markFinished } from "./finished";
   import { untrack } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import Toolbar from "./Toolbar.svelte";
@@ -32,6 +33,7 @@
       if (!held) drag = null;
     }
   }
+  let chapterText = $state("");
   let status = $state("Opening…");
   let turn = $state<{ prev: () => void; next: () => void } | null>(null);
 
@@ -71,6 +73,7 @@
     switchLayout = () => {};
     turn = null;
     pages = 0;
+    chapterText = "";
     applySize = () => {};
     status = "Opening…";
     let closed = false;
@@ -118,6 +121,7 @@
           pageNo = n;
           seek = (v) => { current = v; return draw(); };
           save(String(n), n / doc.numPages);
+          if (n === doc.numPages) markFinished(id);
         };
         const go = (step: number) => {
           current = Math.min(doc.numPages, Math.max(1, current + step));
@@ -157,7 +161,8 @@
             pages = total;
             pageNo = Number(book.locations.locationFromCfi(cfi)) + 1;
           }
-          status = total && cfi ? `${chapter} · Page ${pageNo} of ${total}` : chapter;
+          chapterText = chapter;
+          status = total && cfi ? `Page ${pageNo} of ${total}` : "";
         };
         const mount = async (m: "two" | "wide" | "scroll") => {
           const mine = ++ticket;
@@ -171,6 +176,7 @@
             chapter = `Chapter ${at.start.index + 1} of ${chapters}`;
             show();
             save(cfi, at.start.index / chapters);
+            if ((at as any).atEnd) markFinished(id);
           });
           r.on("keydown", key);
           r.hooks.content.register((c: any) => c.addStylesheetRules({ "body *:not(#x):not(h1):not(h2):not(h3):not(sup):not(sub)": { "font-size": "1em !important" } }));
@@ -185,6 +191,9 @@
           next.style.opacity = "1";
           setTimeout(() => { old?.destroy(); oldLayer?.remove(); }, 250);
         };
+        const pagesKey = `locations:${id}`;
+        const cached = localStorage.getItem(pagesKey);
+        if (cached) book.locations.load(cached as any);
         await mount(mode);
         switchLayout = mount;
         applySize = () => {
@@ -193,7 +202,11 @@
         };
         seek = (v) => view.display(book.locations.cfiFromLocation(v - 1) as unknown as string);
         turn = { prev: () => view.prev(), next: () => view.next() };
-        book.locations.generate(1600).then(() => { if (!closed) show(); });
+        if (!cached) book.locations.generate(1600).then(() => {
+          if (closed) return;
+          try { localStorage.setItem(pagesKey, book.locations.save() as unknown as string); } catch {}
+          show();
+        });
       }
     }
 
@@ -256,8 +269,9 @@
 
 <div class="reader">
   <header data-tauri-drag-region>
-    <button onclick={onclose}>← Back</button>
+    <button class="back" onclick={onclose} title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
     <span class="title" title={name}>{name}</span>
+    <span class="chapter">{chapterText}</span>
     <span class="status">{status}</span>
     {#if turn}
       <Toolbar {layout} {setLayout} {changeSize} {size} epub={isEpub} />
@@ -277,8 +291,15 @@
   .stage { overflow: auto; min-height: 0; }
   /* gerakan trackpad di atas halaman EPUB diteruskan ke aplikasi, bukan ditelan iframe */
   .stage.epub :global(iframe) { pointer-events: none; }
-  header .title { flex: 0 1 auto; min-width: 0; max-width: 32ch; text-overflow: ellipsis; }
+  header .title { flex: 0 1 auto; min-width: 0; max-width: calc(50% - 210px); text-overflow: ellipsis; }
   header .status { margin-left: auto; }
   header button { flex: none; white-space: nowrap; }
-  .scrub { margin: 6px 24px 12px; accent-color: #8e8e93; }
+  .scrub { -webkit-appearance: none; appearance: none; height: 14px; margin: 4px 24px 10px; background: transparent; }
+  .scrub::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--border); }
+  .scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-top: -4px; border-radius: 50%; background: var(--muted); }
+  .scrub:disabled { opacity: 0.4; }
+  header .back { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--border); }
+  .back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  header { position: relative; }
+  header .chapter { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
 </style>

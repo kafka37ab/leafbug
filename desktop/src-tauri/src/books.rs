@@ -156,3 +156,11 @@ pub fn purge_book(id: i64) -> Result<(), String> {
     let c = db::open().map_err(|e| e.to_string())?;
     purge_row(&c, id)
 }
+
+#[tauri::command]
+pub fn set_meta(id: i64, title: String, author: String) -> Result<(), String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute("UPDATE books SET title = ?1, author = NULLIF(?2, '') WHERE id = ?3", rusqlite::params![title, author, id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}

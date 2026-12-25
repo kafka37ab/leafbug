@@ -1,5 +1,7 @@
 import { api } from "./api";
+import { fixMeta } from "./meta";
 import { coverFor } from "./covers";
+import { countPages } from "./pages";
 import { sample, type Sample } from "./sample";
 import { lib } from "./version.svelte";
 
@@ -22,6 +24,8 @@ export async function syncImported(): Promise<Sample[]> {
 
   for (const b of books) {
     const id = IMPORTED + b.id;
+    countPages(id, b.path);
+    fixMeta(b);
     const has = () => sample.some((s) => s.id === id);
     if (has()) continue;
     const image = await coverFor(b.hash, b.path);

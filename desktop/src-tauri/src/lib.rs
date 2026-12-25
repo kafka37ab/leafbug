@@ -50,7 +50,7 @@ pub fn run() {
             books::book_open,
             books::get_favorites,
             books::set_favorite,
-            books::set_want,
+            books::set_want, books::set_meta,
             books::delete_book,
             books::get_deleted,
             books::recover_book,

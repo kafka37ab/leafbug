@@ -130,12 +130,12 @@
   .in { height: 100%; padding: 9cqw; display: flex; flex-direction: column; justify-content: space-between; }
   .t { font-size: 11cqw; font-weight: 700; line-height: 1.2; }
   .a { font-size: 8.5cqw; opacity: 0.8; }
-  .heart { position: absolute; top: 8px; right: 8px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
+  .heart { position: absolute; top: 8px; left: 8px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
   .love { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 0.15s, transform 0.15s; }
   .art:hover .love, .love.on, .love:focus-visible { opacity: 1; }
   .art { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform 0.18s ease-out; }
   .art.revealed { transform: scale(1.06); z-index: 5; }
-  .want { left: 8px; right: auto; }
+  .want { right: 8px; left: auto; }
   .new { display: none; position: absolute; left: 0; top: calc(100% + 8px); padding: 3px 9px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
   :global(:root[data-mobile]) .new { display: inline-block; }
   :global(:root[data-mobile]) .love { opacity: 0 !important; pointer-events: none; }

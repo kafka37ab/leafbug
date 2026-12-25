@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isFinished } from "./finished";
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
   import Activity from "./Activity.svelte";
@@ -25,7 +26,7 @@
   const stats = [
     { label: "Day Streak", value: "0" },
     { label: "This Week", value: "0 min" },
-    { label: "Finished This Year", value: String(sample.filter((b) => b.percent === 100).length) },
+    { label: "Finished This Year", value: String(sample.filter((b) => b.percent === 100 || isFinished(b.id)).length) },
     { label: "Pages Read", value: "0" },
   ];
 </script>

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { isFav } from "./favorites.svelte";
+  import { isWant } from "./want.svelte";
+  import { lib } from "./version.svelte";
   import { isFinished } from "./finished";
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
@@ -14,13 +17,23 @@
 
   // TODO: data nyata (api.listRecent, api.getProgress) + target harian dari pengaturan
   // acak 8 buku yang belum dibaca; berganti tiap kali Home dibuka
-  const explore = sample
-    .filter((b) => b.percent === 0)
-    .map((b) => ({ b, r: Math.random() }))
-    .sort((x, y) => x.r - y.r)
-    .slice(0, 8)
-    .map((x) => x.b);
-  const continueReading = sample.filter((b) => b.percent > 0 && b.percent < 100);
+  // random order, fixed until Home is opened again
+  const rank = new Map<number, number>();
+  const order = (id: number) => rank.get(id) ?? rank.set(id, Math.random()).get(id)!;
+  const explore = $derived.by(() => {
+    void lib.v;
+    return sample
+      .filter((b) => b.percent === 0 && !isFinished(b.id) && !isWant(b) && !isFav(b))
+      .sort((a, b) => order(a.id) - order(b.id))
+      .slice(0, 10);
+  });
+  const continueReading = $derived.by(() => {
+    void lib.v;
+    return sample
+      .filter((b) => b.percent > 0 && b.percent < 100 && !isFinished(b.id))
+      .sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0))
+      .map((b) => ({ ...b }));
+  });
 
   // TODO: streak, menit mingguan, dan halaman dari sesi baca nyata (api)
   const stats = [

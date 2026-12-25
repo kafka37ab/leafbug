@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { markFinished } from "./finished";
+  import { markFinished, touch } from "./finished";
   import { untrack } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import Toolbar from "./Toolbar.svelte";
@@ -93,7 +93,7 @@
       // lanjutkan dari posisi terakhir
       const saved = await api.getProgress(id - IMPORTED).catch(() => null);
       const save = (locator: string, percent: number) =>
-        api.saveProgress(id - IMPORTED, locator, percent).catch(console.error);
+        (touch(id, percent), api.saveProgress(id - IMPORTED, locator, percent).catch(console.error));
 
       if (/\.pdf$/i.test(path)) {
         const pdfjs = await import("pdfjs-dist");
@@ -284,7 +284,7 @@
 </div>
 
 <style>
-  .reader { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: 100%; height: 100vh; }
+  .reader { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) auto; height: 100vh; }
   header { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 84px; border-bottom: 1px solid var(--border); }
   header span { flex: 1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   header .status { flex: none; max-width: 50%; }
@@ -294,12 +294,14 @@
   header .title { flex: 0 1 auto; min-width: 0; max-width: calc(50% - 210px); text-overflow: ellipsis; }
   header .status { margin-left: auto; }
   header button { flex: none; white-space: nowrap; }
-  .scrub { -webkit-appearance: none; appearance: none; height: 14px; margin: 4px 24px 10px; background: transparent; }
-  .scrub::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--border); }
-  .scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-top: -4px; border-radius: 50%; background: var(--muted); }
-  .scrub:disabled { opacity: 0.4; }
   header .back { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--border); }
   .back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   header { position: relative; }
   header .chapter { position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
+  header { grid-column: 1 / -1; }
+  .scrub { -webkit-appearance: none; appearance: none; writing-mode: vertical-lr; direction: ltr; width: 14px; height: auto; margin: 16px 8px 16px 0; background: transparent; }
+  .scrub::-webkit-slider-runnable-track { width: 3px; height: 100%; margin: 0 auto; border-radius: 2px; background: var(--border); }
+  .scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-left: -4px; border-radius: 50%; background: var(--muted); }
+  .scrub:disabled { opacity: 0.4; }
+  .stage :global(.epub-container)::-webkit-scrollbar { display: none; }
 </style>

@@ -29,10 +29,11 @@ export async function syncImported(): Promise<Sample[]> {
     const has = () => sample.some((s) => s.id === id);
     if (has()) continue;
     const image = await coverFor(b.hash, b.path);
+    const p = await api.getProgress(b.id).catch(() => null);
     if (has()) continue; // sudah dimasukkan oleh sync lain
     const entry: Sample = {
       id, title: b.title, author: b.author ?? "", format: b.format,
-      favorite: b.favorite, want: b.want, status: "none", percent: 0, image,
+      favorite: b.favorite, want: b.want, status: "none", percent: Math.round((p?.percent ?? 0) * 100), readAt: Number(p?.updated_at ?? 0), image,
     };
     sample.push(entry);
     fresh.push(entry);

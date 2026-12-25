@@ -238,4 +238,7 @@
   .chip.recover { margin-left: auto; color: var(--text); font-weight: 600; }
   .chip.purge { color: #ff6b6b; font-weight: 600; }
   .chip.add { margin-left: auto; background: #0a84ff; color: #fff; font-weight: 600; }
+  /* pill-fix */
+  .chip.del { background: #e5484d; color: #fff; }
+  .bar { left: calc(50% + 132px); }
 </style>

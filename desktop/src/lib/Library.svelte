@@ -241,4 +241,6 @@
   /* pill-fix */
   .chip.del { background: #e5484d; color: #fff; }
   .bar { left: calc(50% + 132px); }
+  /* purge-fix */
+  .chip.act.purge { background: #e5484d; color: #fff; }
 </style>

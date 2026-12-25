@@ -1,6 +1,7 @@
 import type { Book } from "./types";
 
 export type Sample = Pick<Book, "id" | "title" | "author" | "format" | "favorite"> & {
+  want?: boolean;
   status: "none" | "want" | "finished";
   percent: number; // progres baca 0..100
   image?: string; // file di static/covers

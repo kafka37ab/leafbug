@@ -10,19 +10,61 @@ pub fn data_dir() -> PathBuf {
     home().join("Library/Application Support/Leafbug")
 }
 
-/// Folder tempat salinan buku disimpan (sama dengan scope assetProtocol).
-pub fn library_dir() -> PathBuf {
+/// Lokasi lama salinan buku. Hanya dipakai untuk migrasi.
+pub fn old_library_dir() -> PathBuf {
     home().join("Documents/Leafbug")
 }
 
-/// Di iOS folder aplikasi bisa pindah setelah update, jadi path disusun ulang.
+/// Folder satu buku: berisi book.<ext> dan cover.jpg.
+pub fn book_dir(hash: &str) -> PathBuf {
+    data_dir().join("books").join(hash)
+}
+
+/// Path di database relatif terhadap data_dir(). Path absolut = data lama.
 pub fn resolve(path: String) -> String {
+    let p = std::path::Path::new(&path);
+    if p.is_relative() {
+        return data_dir().join(p).to_string_lossy().into_owned();
+    }
+    // Di iOS folder aplikasi bisa pindah setelah update
     if cfg!(target_os = "ios") {
-        if let Some(name) = std::path::Path::new(&path).file_name() {
-            return library_dir().join("Books").join(name).to_string_lossy().into_owned();
+        if let Some(name) = p.file_name() {
+            return old_library_dir().join("Books").join(name).to_string_lossy().into_owned();
         }
     }
     path
+}
+
+/// Pindahkan buku lama ke books/<hash>/. Aman dijalankan berulang;
+/// buku yang gagal dibiarkan di tempat lama dan dicoba lagi saat start berikutnya.
+fn migrate(c: &Connection) -> Result<()> {
+    let rows: Vec<(i64, String, String, String)> = {
+        let mut q = c.prepare("SELECT id, hash, format, path FROM books")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        rows.collect::<Result<_>>()?
+    };
+    for (id, hash, format, path) in rows {
+        if std::path::Path::new(&path).is_relative() {
+            continue;
+        }
+        let old = PathBuf::from(resolve(path));
+        let rel = format!("books/{hash}/book.{format}");
+        let new = data_dir().join(&rel);
+        let part = new.with_extension("part");
+        let copied = std::fs::create_dir_all(book_dir(&hash))
+            .and_then(|_| std::fs::copy(&old, &part))
+            .and_then(|_| std::fs::rename(&part, &new));
+        if let Err(e) = copied {
+            eprintln!("migrate {}: {e}", old.display());
+            let _ = std::fs::remove_file(&part);
+            continue;
+        }
+        c.execute("UPDATE books SET path = ?1 WHERE id = ?2", rusqlite::params![rel, id])?;
+        if old.starts_with(old_library_dir()) {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+    Ok(())
 }
 
 pub fn open() -> Result<Connection> {
@@ -31,7 +73,6 @@ pub fn open() -> Result<Connection> {
 }
 
 pub fn init() -> Result<()> {
-    let _ = std::fs::create_dir_all(library_dir());
     let c = open()?;
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS books (
@@ -73,5 +114,12 @@ pub fn init() -> Result<()> {
              created_at INTEGER NOT NULL
          );",
     )?;
+    // kolom baru untuk database lama; error "duplicate column" berarti sudah ada
+    if let Err(e) = c.execute("ALTER TABLE books ADD COLUMN want INTEGER NOT NULL DEFAULT 0", []) {
+        if !e.to_string().contains("duplicate column") {
+            return Err(e);
+        }
+    }
+    migrate(&c)?;
     Ok(())
 }

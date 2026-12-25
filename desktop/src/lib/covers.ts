@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { api } from "./api";
 
 // Sampul disimpan di IndexedDB supaya hanya dibuat sekali per buku.
 function store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
@@ -18,6 +19,7 @@ function done<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 function shrink(source: CanvasImageSource, w: number, h: number): string {
+  if (!w || !h) [w, h] = [400, 600]; // sampul SVG sering tanpa ukuran bawaan
   const canvas = document.createElement("canvas");
   canvas.width = 400;
   canvas.height = Math.round((400 * h) / w);
@@ -65,14 +67,32 @@ async function extract(path: string): Promise<string | undefined> {
   }
 }
 
+// Hasil canvas yang kosong ("data:,") tidak boleh dianggap sampul.
+const valid = (v?: string) => !!v && v.startsWith("data:image/") && v.length > 500;
+
 export async function coverFor(hash: string, path: string): Promise<string | undefined> {
+  // cover.jpg ada di folder yang sama dengan file bukunya
+  const file = convertFileSrc(path.replace(/[^/]+$/, "cover.jpg"));
+  if (await fetch(file).then((r) => r.ok, () => false)) return file;
+
+  const keep = async (image: string) => {
+    const bytes = new Uint8Array(await (await fetch(image)).arrayBuffer());
+    await api.saveCover(hash, Array.from(bytes)).catch(console.error);
+  };
   try {
     const saved = await done<string | undefined>((await store("readonly")).get(hash));
-    if (saved) return saved;
+    if (valid(saved)) {
+      await keep(saved!);
+      return saved;
+    }
     const timeout = new Promise<undefined>((r) => setTimeout(r, 15000));
     const image = await Promise.race([extract(path), timeout]);
-    if (image) await done((await store("readwrite")).put(image, hash));
-    return image;
+    const good = valid(image) ? image : undefined;
+    if (good) {
+      await done((await store("readwrite")).put(good, hash));
+      await keep(good);
+    }
+    return good;
   } catch (e) {
     console.error("cover failed:", path, e);
   }

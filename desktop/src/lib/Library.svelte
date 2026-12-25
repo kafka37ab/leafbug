@@ -1,7 +1,8 @@
 <script lang="ts">
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
-  import { isFav, toggleFav } from "./favorites.svelte";
+  import { isFav } from "./favorites.svelte";
+  import { isWant } from "./want.svelte";
   import { bookGestures } from "./bookGestures";
   import { sample, type Sample } from "./sample";
   import { api } from "./api";
@@ -46,43 +47,13 @@
     deleted = await Promise.all(
       rows.map(async (b) => ({
         id: IMPORTED + b.id, title: b.title, author: b.author ?? "", format: b.format,
-        favorite: b.favorite, status: "none", percent: 0, image: await coverFor(b.hash, b.path),
+        favorite: b.favorite, want: b.want, status: "none", percent: 0, image: await coverFor(b.hash, b.path),
       }) as Sample),
     );
   }
   $effect(() => {
     if (filter === "deleted") loadDeleted().catch(console.error);
   });
-
-  // klik kanan di Mac: Delete / Restore / Delete Permanently
-  let menu = $state<{ x: number; y: number; b: Sample } | null>(null);
-  function onctx(e: MouseEvent, b: Sample) {
-    if (document.documentElement.dataset.mobile || b.id < IMPORTED) return; // iPad dan buku contoh
-    e.preventDefault();
-    menu = { x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 100), b };
-  }
-  async function run(action: "delete" | "restore" | "purge") {
-    const b = menu!.b;
-    menu = null;
-    const id = b.id - IMPORTED;
-    try {
-      if (action === "delete") {
-        await api.deleteBook(id);
-        const i = sample.findIndex((s) => s.id === b.id);
-        if (i >= 0) sample.splice(i, 1);
-        lib.v++;
-      } else if (action === "restore") {
-        await api.recoverBook(id);
-        await syncImported();
-        await loadDeleted();
-      } else {
-        await api.purgeBook(id);
-        await loadDeleted();
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }
 
   let selected = $state<number[]>([]);
   $effect(() => {
@@ -94,9 +65,8 @@
     selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
   }
   function activate(id: number) {
-    if (filter === "deleted") return;
     if (selected.length) toggleSelect(id);
-    else onopen(id);
+    else if (filter !== "deleted") onopen(id);
   }
   let anchor = 0;
   let before: number[] = [];
@@ -116,14 +86,14 @@
   }
   function clearOutside(e: PointerEvent) {
     if (!selected.length || e.button !== 0) return;
-    if (!(e.target as Element).closest("[data-book], div.bar, .ctx, .del")) selected = [];
+    if (!(e.target as Element).closest("[data-book], div.bar, .del, .act")) selected = [];
   }
   async function deleteSelected() {
     const ids = [...selected];
     selected = [];
     for (const id of ids) {
       try {
-        if (id >= IMPORTED) await api.purgeBook(id - IMPORTED);
+        if (id >= IMPORTED) await api.deleteBook(id - IMPORTED);
         const i = sample.findIndex((x) => x.id === id);
         if (i >= 0) sample.splice(i, 1);
       } catch (e) {
@@ -133,13 +103,29 @@
     lib.v++;
   }
 
+  // Recently Deleted: kembalikan atau hapus permanen buku yang dipilih
+  async function actOnDeleted(action: "recover" | "purge") {
+    const ids = [...selected];
+    selected = [];
+    for (const id of ids) {
+      try {
+        if (action === "recover") await api.recoverBook(id - IMPORTED);
+        else await api.purgeBook(id - IMPORTED);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    if (action === "recover") await syncImported();
+    await loadDeleted();
+  }
+
   function match(b: Sample): boolean {
     switch (filter) {
       case "all":
       case "books":
       case "pdfs":
         return true;
-      case "want": return b.status === "want";
+      case "want": return isWant(b);
       case "finished": return b.status === "finished";
       case "loved": return isFav(b);
       case "deleted": return true;
@@ -181,7 +167,12 @@
       <button class={["chip", kind === k.id && "on"]} onclick={() => (picked = k.id)}>{k.label}</button>
     {/each}
     {#if selected.length}
-      <button class="chip del" onclick={deleteSelected}>Delete</button>
+      {#if filter === "deleted"}
+        <button class="chip act recover" onclick={() => actOnDeleted("recover")}>Recover</button>
+        <button class="chip act purge" onclick={() => actOnDeleted("purge")}>Delete</button>
+      {:else}
+        <button class="chip del" onclick={deleteSelected}>Delete</button>
+      {/if}
     {/if}
   </div>
 
@@ -190,19 +181,16 @@
   {:else}
     <div class="grid">
       {#each books as b (b.id)}
-        <div class={["card", selected.includes(b.id) && "sel"]} role="button" tabindex="0"
+        <div class={["card", selected.includes(b.id) && "sel", filter === "deleted" && "trashed"]} role="button" tabindex="0"
           onclick={() => onMobile() && activate(b.id)}
           data-book={b.id}
           use:bookGestures={{
-            instant: selected.length > 0,
             tap: () => activate(b.id),
-            doubleTap: () => filter !== "deleted" && toggleFav(b),
-            longPress: () => !onMobile() && filter !== "deleted" && beginDrag(b.id),
-            dragOver: (id) => filter !== "deleted" && dragTo(id),
+            longPress: () => !onMobile() && beginDrag(b.id),
+            dragOver: (id) => dragTo(id),
           }}
-          oncontextmenu={(e) => onctx(e, b)}
           onkeydown={(e) => e.key === "Enter" && e.target === e.currentTarget && activate(b.id)}>
-          <div class="cv"><Cover book={b} lovable /></div>
+          <div class="cv"><Cover book={b} lovable={filter !== "deleted"} /></div>
           <div class="name">{b.title}</div>
           <div class="author">{b.author}</div>
         </div>
@@ -215,19 +203,8 @@
   <div class="bar">
     <span>{selected.length} selected</span>
     <button onclick={() => (selected = [])}>Cancel</button>
-    <button class="danger" onclick={deleteSelected}>Delete</button>
-  </div>
-{/if}
-
-{#if menu}
-  <button class="scrim" aria-label="Close menu" onclick={() => (menu = null)}
-    oncontextmenu={(e) => { e.preventDefault(); menu = null; }}></button>
-  <div class="ctx" style:left="{menu.x}px" style:top="{menu.y}px">
-    {#if filter === "deleted"}
-      <button onclick={() => run("restore")}>Restore</button>
-      <button class="danger" onclick={() => run("purge")}>Delete Permanently</button>
-    {:else}
-      <button class="danger" onclick={() => run("delete")}>Delete</button>
+    {#if filter !== "deleted"}
+      <button class="danger" onclick={deleteSelected}>Delete</button>
     {/if}
   </div>
 {/if}
@@ -254,9 +231,7 @@
 
   .seg, .chips { -webkit-user-select: none; user-select: none; }
 
-  .scrim { position: fixed; inset: 0; z-index: 50; background: transparent; }
-  .ctx { position: fixed; z-index: 51; min-width: 180px; padding: 6px; border-radius: 10px; background: var(--selected); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
-  .ctx button { display: block; width: 100%; padding: 8px 12px; border-radius: 6px; font-size: 14px; text-align: left; }
-  .ctx button:hover { background: var(--seg-active); }
-  .ctx .danger { color: #ff6b6b; }
+  .trashed :global(.heart) { display: none; }
+  .chip.recover { margin-left: auto; color: var(--text); font-weight: 600; }
+  .chip.purge { color: #ff6b6b; font-weight: 600; }
 </style>

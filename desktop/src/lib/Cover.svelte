@@ -2,14 +2,20 @@
   import Icon from "./Icon.svelte";
   import { cover, type Sample } from "./sample";
   import { isFav, toggleFav } from "./favorites.svelte";
+  import { isWant, toggleWant } from "./want.svelte";
 
   let { book, lovable = false }: { book: Sample; lovable?: boolean } = $props();
   const fav = $derived(isFav(book));
 
   // iPad: ikon hati dan bookmark baru muncul setelah cover ditekan lama
   const isNew = $derived(lovable && book.id % 4 === 0); // TODO: placeholder, ganti dengan data asli (belum pernah dibuka)
-  let want = $state(false); // TODO: placeholder, belum disimpan
+  const want = $derived(isWant(book));
   let revealed = $state(false);
+  let broken = $state(false); // gambar sampul rusak: pakai sampul buatan
+  $effect(() => {
+    void book.image;
+    broken = false;
+  });
 
   function hold(node: HTMLElement) {
     if (!lovable) return;
@@ -86,17 +92,17 @@
   {#if lovable}
     <button class="heart love want" class:on={want} aria-pressed={want}
       aria-label={want ? "Remove from Want to Read" : "Add to Want to Read"}
-      onclick={(e) => { e.stopPropagation(); want = !want; }}>
+      onclick={(e) => { e.stopPropagation(); toggleWant(book); }}>
       <Icon name="want" size={18} fill={want} />
     </button>
   {/if}
 {/snippet}
 
 <div class={["holder", lovable && "lib"]}>
-{#if book.image}
+{#if book.image && !broken}
   <div class="photo">
     <div class="art" class:revealed use:hold>
-      <img src={book.image} alt={book.title} draggable="false" />
+      <img src={book.image} alt={book.title} draggable="false" onerror={() => (broken = true)} />
       {@render heart()}
       {@render extras()}
     </div>
@@ -129,9 +135,8 @@
   .art:hover .love, .love.on, .love:focus-visible { opacity: 1; }
   .art { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform 0.18s ease-out; }
   .art.revealed { transform: scale(1.06); z-index: 5; }
-  .want { top: 48px; display: none; }
+  .want { left: 8px; right: auto; }
   .new { display: none; position: absolute; left: 0; top: calc(100% + 8px); padding: 3px 9px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
-  :global(:root[data-mobile]) .want { display: grid; }
   :global(:root[data-mobile]) .new { display: inline-block; }
   :global(:root[data-mobile]) .love { opacity: 0 !important; pointer-events: none; }
   :global(:root[data-mobile]) .revealed .love { opacity: 1 !important; pointer-events: auto; transition: opacity 0.15s 0.12s, transform 0.15s; }

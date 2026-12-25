@@ -12,11 +12,13 @@ pub struct Book {
     pub path: String,
     pub favorite: bool,
     pub added_at: i64,
+    #[serde(default)]
+    pub want: bool,
 }
 
 fn query_books(c: &Connection, filter: &str) -> Result<Vec<Book>, String> {
     let sql = format!(
-        "SELECT id, hash, title, author, format, path, favorite, added_at FROM books WHERE {filter}"
+        "SELECT id, hash, title, author, format, path, favorite, added_at, want FROM books WHERE {filter}"
     );
     let mut q = c.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = q
@@ -30,6 +32,7 @@ fn query_books(c: &Connection, filter: &str) -> Result<Vec<Book>, String> {
                 path: db::resolve(r.get(5)?),
                 favorite: r.get(6)?,
                 added_at: r.get(7)?,
+                want: r.get(8)?,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -59,6 +62,14 @@ pub fn book_open(id: i64) -> Result<String, String> {
 #[tauri::command]
 pub fn get_favorites() -> Result<Vec<i64>, String> {
     Ok(vec![])
+}
+
+#[tauri::command]
+pub fn set_want(id: i64, value: bool) -> Result<(), String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute("UPDATE books SET want = ?1 WHERE id = ?2", rusqlite::params![value, id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -103,8 +114,8 @@ pub fn recover_book(id: i64) -> Result<(), String> {
 
 /// Hapus permanen: baris database, data terkait, dan salinan file di folder library.
 pub(crate) fn purge_row(c: &Connection, id: i64) -> Result<(), String> {
-    let path: Option<String> = c
-        .query_row("SELECT path FROM books WHERE id = ?1", [id], |r| r.get(0))
+    let found: Option<(String, String)> = c
+        .query_row("SELECT hash, path FROM books WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .map_err(|e| e.to_string())?;
     for sql in [
@@ -115,14 +126,26 @@ pub(crate) fn purge_row(c: &Connection, id: i64) -> Result<(), String> {
     ] {
         c.execute(sql, [id]).map_err(|e| e.to_string())?;
     }
-    if let Some(path) = path {
-        let path = std::path::PathBuf::from(db::resolve(path));
+    if let Some((hash, path)) = found {
         // hanya salinan milik aplikasi yang boleh dihapus, bukan file asli pengguna
-        if path.starts_with(db::library_dir()) {
-            let _ = std::fs::remove_file(path);
+        let old = std::path::PathBuf::from(db::resolve(path));
+        if old.starts_with(db::old_library_dir()) {
+            let _ = std::fs::remove_file(old);
+        }
+        if !hash.is_empty() {
+            let _ = std::fs::remove_dir_all(db::book_dir(&hash));
         }
     }
     Ok(())
+}
+
+/// Simpan sampul di samping file bukunya.
+#[tauri::command]
+pub fn save_cover(hash: String, bytes: Vec<u8>) -> Result<(), String> {
+    if hash.len() != 64 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid hash".into());
+    }
+    std::fs::write(db::book_dir(&hash).join("cover.jpg"), bytes).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

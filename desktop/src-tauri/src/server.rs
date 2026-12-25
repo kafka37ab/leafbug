@@ -79,7 +79,7 @@ async fn file(Path(id): Path<i64>) -> Result<Vec<u8>, StatusCode> {
             |r| r.get(0),
         )
         .map_err(|_| StatusCode::NOT_FOUND)?;
-    tokio::fs::read(path).await.map_err(|_| StatusCode::NOT_FOUND)
+    tokio::fs::read(db::resolve(path)).await.map_err(|_| StatusCode::NOT_FOUND)
 }
 
 #[tauri::command]

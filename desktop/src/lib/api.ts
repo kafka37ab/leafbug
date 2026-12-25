@@ -6,6 +6,8 @@ export const api = {
   // books
   listBooks: () => invoke<Book[]>("list_books"),
   bookCover: (id: number) => invoke<string | null>("book_cover", { id }),
+  saveCover: (hash: string, bytes: number[]) => invoke<void>("save_cover", { hash, bytes }),
+  setWant: (id: number, value: boolean) => invoke<void>("set_want", { id, value }),
   bookOpen: (id: number) => invoke<string>("book_open", { id }),
   getFavorites: () => invoke<number[]>("get_favorites"),
   setFavorite: (id: number, value: boolean) => invoke<void>("set_favorite", { id, value }),

@@ -46,3 +46,16 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: def
 /* iPad: tanpa kilatan abu-abu saat jari diangkat */
 :root[data-mobile] * { -webkit-tap-highlight-color: transparent; }
 :root[data-mobile] .card:focus { outline: none; }
+/* iPad: kamera hanya terlihat di dalam kotak pemindai (Scan.svelte) */
+:root[data-scanning], :root[data-scanning] body { background: transparent; }
+:root[data-scanning] .topnav { position: relative; z-index: 3; }
+
+/* iOS safe areas */
+html { background: #1e1e1e; }
+body {
+  margin: 0;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}

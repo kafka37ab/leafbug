@@ -84,7 +84,7 @@
       {:else if view === "collections"}
         <Collections {title} {onback} />
       {:else if view === "connect"}
-        {#if mobile}<Scan {title} />{:else}<Connect />{/if}
+        {#if mobile}<Scan {title} ondone={() => go("all")} />{:else}<Connect />{/if}
       {:else if soonViews.includes(view)}
         <Soon {title} {onback} />
       {:else}

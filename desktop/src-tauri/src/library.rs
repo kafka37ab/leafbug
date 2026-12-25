@@ -1,5 +1,5 @@
 use crate::{db, hashing};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::path::Path;
 
@@ -9,11 +9,12 @@ const TODO: &str = "belum diimplementasi";
 pub struct ImportReport {
     pub added: u32,
     pub skipped_duplicates: u32,
+    pub removed: u32,
     pub failed: Vec<String>,
 }
 
-/// true = ditambahkan, false = sudah ada di library.
-pub(crate) fn import_one(c: &Connection, src: &Path, dir: &Path) -> Result<bool, String> {
+/// true = ditambahkan atau dipulihkan, false = sudah ada di library.
+pub(crate) fn import_one(c: &Connection, src: &Path) -> Result<bool, String> {
     let ext = src
         .extension()
         .and_then(|e| e.to_str())
@@ -24,44 +25,66 @@ pub(crate) fn import_one(c: &Connection, src: &Path, dir: &Path) -> Result<bool,
     }
 
     let hash = hashing::hash_file(src).map_err(|e| e.to_string())?;
-    let found: i64 = c
-        .query_row("SELECT COUNT(*) FROM books WHERE hash = ?1", [&hash], |r| r.get(0))
+    let found: Option<(i64, bool, String)> = c
+        .query_row(
+            "SELECT id, deleted_at IS NOT NULL, path FROM books WHERE hash = ?1",
+            [&hash],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
         .map_err(|e| e.to_string())?;
-    if found > 0 {
-        return Ok(false);
+    if let Some((_, false, path)) = &found {
+        if Path::new(&db::resolve(path.clone())).exists() {
+            return Ok(false);
+        }
+    }
+
+    // salin ke file sementara dulu supaya tidak ada salinan setengah jadi
+    let rel = format!("books/{hash}/book.{ext}");
+    let dest = db::data_dir().join(&rel);
+    let part = dest.with_extension("part");
+    std::fs::create_dir_all(db::book_dir(&hash)).map_err(|e| e.to_string())?;
+    std::fs::copy(src, &part)
+        .and_then(|_| std::fs::rename(&part, &dest))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            e.to_string()
+        })?;
+
+    // buku yang sudah tercatat (mis. di Recently Deleted) dipulihkan
+    if let Some((id, _, _)) = found {
+        c.execute(
+            "UPDATE books SET deleted_at = NULL, path = ?1 WHERE id = ?2",
+            params![rel, id],
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(true);
     }
 
     let title = src.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled");
-    let mut dest = dir.join(format!("{title}.{ext}"));
-    if dest.exists() {
-        dest = dir.join(format!("{title}-{}.{ext}", &hash[..8]));
-    }
-    if !dest.exists() {
-        std::fs::copy(src, &dest).map_err(|e| e.to_string())?;
-    }
-
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs() as i64;
     c.execute(
         "INSERT INTO books (hash, title, format, path, added_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![hash, title, ext, dest.to_string_lossy().into_owned(), now],
+        params![hash, title, ext, rel, now],
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| {
+        let _ = std::fs::remove_dir_all(db::book_dir(&hash));
+        e.to_string()
+    })?;
     Ok(true)
 }
 
-/// Salin buku ke ~/Documents/Leafbug/Books lalu catat di database.
+/// Salin buku ke folder data aplikasi lalu catat di database.
 #[tauri::command]
 pub async fn import_books(paths: Vec<String>) -> Result<ImportReport, String> {
-    let dir = db::library_dir().join("Books");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let c = db::open().map_err(|e| e.to_string())?;
 
     let mut report = ImportReport::default();
     for p in paths {
-        match import_one(&c, Path::new(&p), &dir) {
+        match import_one(&c, Path::new(&p)) {
             Ok(true) => report.added += 1,
             Ok(false) => report.skipped_duplicates += 1,
             Err(e) => report.failed.push(format!("{p}: {e}")),

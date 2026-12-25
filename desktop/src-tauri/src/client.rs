@@ -141,8 +141,6 @@ pub async fn sync_from_desktop<R: Runtime>(
 
     let tmp = db::data_dir().join("incoming");
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let dir = db::library_dir().join("Books");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     progress.stage = "downloading";
     progress.total = books.len();
@@ -176,7 +174,7 @@ pub async fn sync_from_desktop<R: Runtime>(
             let bytes = download(resp, &mut progress, &app).await?;
             std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
             let c = db::open().map_err(|e| e.to_string())?;
-            library::import_one(&c, &part, &dir)
+            library::import_one(&c, &part)
         }
         .await;
         let _ = std::fs::remove_file(&part);

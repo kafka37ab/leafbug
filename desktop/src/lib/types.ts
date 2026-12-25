@@ -6,6 +6,7 @@ export interface Book {
   format: "epub" | "pdf";
   path: string;
   favorite: boolean;
+  want: boolean;
   added_at: number;
 }
 
@@ -36,6 +37,7 @@ export interface Collection {
 export interface ImportReport {
   added: number;
   skipped_duplicates: number;
+  removed?: number;
   failed: string[];
 }
 

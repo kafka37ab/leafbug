@@ -1,6 +1,6 @@
 <script lang="ts">
   let { layout, setLayout, changeSize, size, epub }: {
-    layout: "two" | "wide"; setLayout: (m: "two" | "wide") => void;
+    layout: "two" | "wide" | "scroll"; setLayout: (m: "two" | "wide" | "scroll") => void;
     changeSize: (step: number) => void; size: number; epub: boolean;
   } = $props();
 
@@ -41,6 +41,9 @@
   </div>
   {#if epub}
     <div class="group">
+      <button title="Continuous scroll" aria-label="Continuous scroll" class:on={layout === "scroll"} onclick={() => setLayout("scroll")}>
+        <svg viewBox="0 0 20 16"><path d="M5 1v4h10V1M5 15v-4h10v4M3 8h14"/></svg>
+      </button>
       <button title="One page" aria-label="One page" class:on={layout === "wide"} onclick={() => setLayout("wide")}>
         <svg viewBox="0 0 20 16"><rect x="5" y="1" width="10" height="14" rx="1.5"/></svg>
       </button>

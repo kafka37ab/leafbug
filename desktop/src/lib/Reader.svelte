@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import Toolbar from "./Toolbar.svelte";
   import { api } from "./api";
@@ -50,11 +51,13 @@
   }
 
   // tata letak EPUB: dua halaman atau satu kolom lebar
-  let layout = $state<"two" | "wide">(localStorage.getItem("layout") === "wide" ? "wide" : "two");
+  let layout = $state<"two" | "wide" | "scroll">((localStorage.getItem("layout") as "two" | "wide" | "scroll" | null) ?? "two");
   let isEpub = $state(false);
-  function setLayout(mode: "two" | "wide") {
+  let switchLayout: (m: "two" | "wide" | "scroll") => unknown = () => {};
+  function setLayout(mode: "two" | "wide" | "scroll") {
     layout = mode;
     localStorage.setItem("layout", mode);
+    switchLayout(mode);
   }
 
   // Kembalikan tema aplikasi saat Reader ditutup.
@@ -64,7 +67,8 @@
 
   $effect(() => {
     const id = bookId;
-    const mode = layout; // ganti tata letak = buka ulang di posisi tersimpan
+    const mode = untrack(() => layout);
+    switchLayout = () => {};
     turn = null;
     pages = 0;
     applySize = () => {};
@@ -130,17 +134,19 @@
         const { default: ePub } = await import("epubjs");
         const book = ePub(data);
         // di tengah; lebar maksimum tergantung tata letak
-        box.style.cssText = `width:100%;max-width:${mode === "two" ? 1400 : 960}px;justify-self:center;padding:24px 0;box-sizing:border-box`;
-        const view = book.renderTo(box, { width: "100%", height: "100%", spread: mode === "two" ? "auto" : "none" });
-        // warna halaman mengikuti tema aplikasi
-        const paint = () => {
+        box.style.cssText = "position:relative;overflow:hidden";
+        box.replaceChildren();
+        let view: ReturnType<typeof book.renderTo>;
+        let layer: HTMLDivElement | undefined;
+        let ticket = 0;
+        const paint = (r = view) => {
           const css = getComputedStyle(document.body);
-          view.themes.override("color", css.color, true);
-          view.themes.override("background", css.backgroundColor, true);
+          r?.themes.override("color", css.color, true);
+          r?.themes.override("background", css.backgroundColor, true);
         };
-        const themes = new MutationObserver(paint);
+        const themes = new MutationObserver(() => paint());
         themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-        cleanup = () => { themes.disconnect(); book.destroy(); };
+        cleanup = () => { themes.disconnect(); book.destroy(); box.replaceChildren(); };
         await book.ready;
         const chapters = (book.spine as unknown as { length: number }).length;
         let here = saved?.locator;
@@ -151,27 +157,39 @@
             pages = total;
             pageNo = Number(book.locations.locationFromCfi(cfi)) + 1;
           }
-          status = total && cfi ? `${chapter} · ` + `Page ${Number(book.locations.locationFromCfi(cfi)) + 1} of ${total}` : chapter;
+          status = total && cfi ? `${chapter} · Page ${pageNo} of ${total}` : chapter;
         };
-        view.on("relocated", (at: { start: { cfi: string; index: number } }) => {
-          here = at.start.cfi;
-          // perkiraan berdasarkan bab, bukan nomor halaman
-          const percent = at.start.index / chapters;
-          cfi = at.start.cfi;
-          chapter = `Chapter ${at.start.index + 1} of ${chapters}`;
-          show();
-          save(at.start.cfi, percent);
-        });
-        view.on("keydown", key); // pintasan juga bekerja saat fokus di dalam halaman
-        view.hooks.content.register((c) => c.addStylesheetRules({ "body *:not(#x):not(h1):not(h2):not(h3):not(sup):not(sub)": { "font-size": "1em !important" } }));
-        await view.display(saved?.locator).catch(() => view.display());
-        paint();
-        // huruf awal sedikit lebih besar dari bawaan buku
-        view.themes.fontSize(`${loadSize("fontSize", 130)}%`);
-        await view.display(here);
+        const mount = async (m: "two" | "wide" | "scroll") => {
+          const mine = ++ticket;
+          const next = document.createElement("div");
+          next.style.cssText = `position:absolute;top:0;bottom:0;left:0;right:0;margin:0 auto;max-width:${m === "two" ? 1400 : 960}px;padding:24px 0;box-sizing:border-box;background:var(--bg);opacity:0;transition:opacity .2s`;
+          box.append(next);
+          const r = book.renderTo(next, { width: "100%", height: "100%", spread: m === "two" ? "auto" : "none", ...(m === "scroll" ? { manager: "continuous", flow: "scrolled" } : {}) });
+          r.on("relocated", (at: { start: { cfi: string; index: number } }) => {
+            if (view && r !== view) return;
+            here = cfi = at.start.cfi;
+            chapter = `Chapter ${at.start.index + 1} of ${chapters}`;
+            show();
+            save(cfi, at.start.index / chapters);
+          });
+          r.on("keydown", key);
+          r.hooks.content.register((c: any) => c.addStylesheetRules({ "body *:not(#x):not(h1):not(h2):not(h3):not(sup):not(sub)": { "font-size": "1em !important" } }));
+          await r.display(here).catch(() => r.display());
+          paint(r);
+          r.themes.fontSize(`${loadSize("fontSize", 130)}%`);
+          await r.display(here);
+          if (mine !== ticket || closed) { r.destroy(); next.remove(); return; }
+          const old = view, oldLayer = layer;
+          view = r;
+          layer = next;
+          next.style.opacity = "1";
+          setTimeout(() => { old?.destroy(); oldLayer?.remove(); }, 250);
+        };
+        await mount(mode);
+        switchLayout = mount;
         applySize = () => {
           view.themes.fontSize(`${size}%`);
-          view.display(here); // susun ulang halaman di posisi yang sama
+          view.display(here);
         };
         seek = (v) => view.display(book.locations.cfiFromLocation(v - 1) as unknown as string);
         turn = { prev: () => view.prev(), next: () => view.next() };
@@ -195,7 +213,7 @@
   let dir = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   function wheel(e: WheelEvent) {
-    if (!turn || !stage || e.ctrlKey) return;
+    if (!turn || !stage || e.ctrlKey || (isEpub && layout === "scroll")) return;
     clearTimeout(quiet);
     quiet = setTimeout(() => { moved = 0; used = false; }, 120);
     const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;

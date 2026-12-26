@@ -7,6 +7,7 @@
   import Cover from "./Cover.svelte";
   import Activity from "./Activity.svelte";
   import { sample } from "./sample";
+  import { api } from "./api";
 
   let { title, onback, onopen, onnavigate }: {
     title: string;
@@ -35,13 +36,37 @@
       .map((b) => ({ ...b }));
   });
 
-  // TODO: streak, menit mingguan, dan halaman dari sesi baca nyata (api)
-  const stats = [
-    { label: "Day Streak", value: "0" },
-    { label: "This Week", value: "0 min" },
-    { label: "Finished This Year", value: String(sample.filter((b) => b.percent === 100 || isFinished(b.id)).length) },
-    { label: "Pages Read", value: "0" },
-  ];
+  let days = $state(new Map<string, number>());
+  let pagesRead = $state(0);
+  api.getStats().then((s) => {
+    days = new Map(s.days.map((d) => [d.day, d.seconds]));
+    pagesRead = s.pages;
+  }).catch(console.error);
+
+  const now = new Date();
+  const ago = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+  const seconds = (d: Date) =>
+    days.get(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`) ?? 0;
+
+  const stats = $derived.by(() => {
+    void lib.v;
+    // streak may end yesterday, so it is not lost before today's reading
+    let streak = 0;
+    for (let n = seconds(ago(0)) >= 60 ? 0 : 1; seconds(ago(n)) >= 60; n++) streak++;
+    // week starts on Monday
+    let week = 0;
+    for (let n = 0; n <= (now.getDay() + 6) % 7; n++) week += seconds(ago(n));
+    const finished = sample.filter((b) => {
+      const at = localStorage.getItem(`finished:${b.id}`);
+      return at !== null && new Date(at).getFullYear() === now.getFullYear();
+    }).length;
+    return [
+      { label: "Day Streak", value: String(streak) },
+      { label: "This Week", value: `${Math.floor(week / 60)} min` },
+      { label: "Finished This Year", value: String(finished) },
+      { label: "Pages Read", value: String(pagesRead) },
+    ];
+  });
 </script>
 
 <Page {title} {onback} rule={false}>
@@ -56,7 +81,7 @@
         </div>
       {/each}
     </div>
-    <Activity />
+    <Activity {seconds} />
   </section>
 
   <div class="band">

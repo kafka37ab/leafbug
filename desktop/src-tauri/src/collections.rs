@@ -49,7 +49,10 @@ pub fn collection_create(name: String, book_ids: Vec<i64>) -> Result<Collection,
 
 #[tauri::command]
 pub fn collection_rename(id: i64, name: String) -> Result<(), String> {
-    Err(TODO.into())
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute("UPDATE collections SET name = ?1 WHERE id = ?2", rusqlite::params![name, id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]

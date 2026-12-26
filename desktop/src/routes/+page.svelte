@@ -90,7 +90,7 @@
       {:else if view === "collections"}
         <Collections {title} {onback} onopen={openCollection} />
       {:else if view.startsWith("collection:")}
-        {#key view}<CollectionDetail id={Number(view.slice("collection:".length))} {title} {onback} onopen={open} />{/key}
+        {#key view}<CollectionDetail id={Number(view.slice("collection:".length))} {title} {onback} onopen={open} onrename={(n) => (collectionName = n)} />{/key}
       {:else if view === "connect"}
         {#if mobile}<Scan {title} ondone={() => go("all")} />{:else}<Connect />{/if}
       {:else if soonViews.includes(view)}

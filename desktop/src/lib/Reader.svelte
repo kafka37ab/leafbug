@@ -62,6 +62,31 @@
     switchLayout(mode);
   }
 
+  // reading stats: time counts while the window is focused and used in the last 5 minutes;
+  // a page counts after 5 seconds on screen
+  let lastActive = Date.now();
+  const active = () => (lastActive = Date.now());
+  $effect(() => {
+    const id = bookId - IMPORTED;
+    let unsent = 0, shown = 0, onPage = 0;
+    const send = (page: number | null) => {
+      api.recordReading(id, unsent, page).catch(console.error);
+      unsent = 0;
+    };
+    active();
+    const timer = setInterval(() => {
+      if (!turn || document.hidden || !document.hasFocus() || Date.now() - lastActive > 300_000) return;
+      unsent++;
+      if (pageNo !== shown) { shown = pageNo; onPage = 0; }
+      if (pages && ++onPage === 5) send(pageNo);
+      else if (unsent >= 10) send(null);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      if (unsent) send(null);
+    };
+  });
+
   // Kembalikan tema aplikasi saat Reader ditutup.
   $effect(() => () => {
     delete document.documentElement.dataset.theme;
@@ -226,6 +251,7 @@
   let dir = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   function wheel(e: WheelEvent) {
+    active();
     if (!turn || !stage || e.ctrlKey || (isEpub && layout === "scroll")) return;
     clearTimeout(quiet);
     quiet = setTimeout(() => { moved = 0; used = false; }, 120);
@@ -254,6 +280,7 @@
   }
 
   function key(e: KeyboardEvent) {
+    active();
     // Command + / - seperti Apple Books
     if (e.metaKey && ["+", "=", "-", "_"].includes(e.key)) {
       e.preventDefault();
@@ -265,14 +292,14 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onpointerdown={active} onpointermove={active} onwheel={active} />
 
 <div class="reader">
   <header data-tauri-drag-region>
     <button class="back" onclick={onclose} title="Back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
     <span class="title" title={name}>{name}</span>
-    <span class="chapter">{chapterText}</span>
-    <span class="status">{status}</span>
+    <span class="chapter">{status}</span>
+    <span class="status"></span>
     {#if turn}
       <Toolbar {layout} {setLayout} {changeSize} {size} epub={isEpub} />
     {/if}

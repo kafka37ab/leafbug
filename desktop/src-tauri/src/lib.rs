@@ -65,6 +65,8 @@ pub fn run() {
             progress::get_progress,
             progress::save_progress,
             progress::list_recent,
+            progress::record_reading,
+            progress::get_stats,
             annotations::list_annotations,
             annotations::add_annotation,
             annotations::delete_annotation,

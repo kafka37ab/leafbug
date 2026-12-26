@@ -1,14 +1,15 @@
 <script lang="ts">
-  // Dummy data: a fixed pseudo-random pattern, not real reading history.
+  let { seconds }: { seconds: (d: Date) => number } = $props();
+
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() - 52 * 7);
 
-  const days = Array.from({ length: 52 * 7 + today.getDay() + 1 }, (_, i) => {
-    const r = (Math.abs(Math.sin((i + 1) * 12.9898)) * 43758.5453) % 1;
-    const level = r < 0.65 ? 0 : r < 0.78 ? 1 : r < 0.88 ? 2 : r < 0.95 ? 3 : 4;
+  const days = $derived(Array.from({ length: 52 * 7 + today.getDay() + 1 }, (_, i) => {
+    const min = seconds(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)) / 60;
+    const level = min < 1 ? 0 : min < 10 ? 1 : min < 25 ? 2 : min < 45 ? 3 : 4;
     return { x: 32 + Math.floor(i / 7) * 14, y: 18 + (i % 7) * 14, level };
-  });
-  const active = days.filter((d) => d.level > 0).length;
+  }));
+  const active = $derived(days.filter((d) => d.level > 0).length);
 
   const monthAt = (w: number) =>
     new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7)
@@ -19,7 +20,7 @@
 </script>
 
 <div class="card">
-  <h3>{active} reading days in the last year</h3>
+  <h3>{active} reading days in the past 12 months</h3>
   <svg viewBox="0 0 774 116" role="img" aria-label="Reading activity for the last year">
     {#each months as m}<text x={m.x} y="10">{m.name}</text>{/each}
     <text x="0" y="41">Mon</text>

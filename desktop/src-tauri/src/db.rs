@@ -112,6 +112,15 @@ pub fn init() -> Result<()> {
              note TEXT,
              color TEXT,
              created_at INTEGER NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS reading_days (
+             day TEXT PRIMARY KEY,
+             seconds INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE TABLE IF NOT EXISTS pages_read (
+             book_id INTEGER NOT NULL,
+             page INTEGER NOT NULL,
+             PRIMARY KEY (book_id, page)
          );",
     )?;
     // kolom baru untuk database lama; error "duplicate column" berarti sudah ada

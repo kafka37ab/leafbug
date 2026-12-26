@@ -40,3 +40,53 @@ pub fn save_progress(book_id: i64, locator: String, percent: f64) -> Result<(), 
 pub fn list_recent(limit: u32) -> Result<Vec<Book>, String> {
     Ok(vec![]) // TODO: JOIN progress ORDER BY updated_at DESC
 }
+
+#[derive(Serialize)]
+pub struct Day {
+    pub day: String, // YYYY-MM-DD, local time
+    pub seconds: i64,
+}
+
+#[derive(Serialize)]
+pub struct Stats {
+    pub days: Vec<Day>,
+    pub pages: i64,
+}
+
+#[tauri::command]
+pub fn record_reading(book_id: i64, seconds: u32, page: Option<u32>) -> Result<(), String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    if seconds > 0 {
+        c.execute(
+            "INSERT INTO reading_days (day, seconds) VALUES (date('now','localtime'), ?1)
+             ON CONFLICT(day) DO UPDATE SET seconds = seconds + ?1",
+            [seconds],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if let Some(page) = page {
+        c.execute(
+            "INSERT OR IGNORE INTO pages_read (book_id, page) VALUES (?1, ?2)",
+            rusqlite::params![book_id, page],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_stats() -> Result<Stats, String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    let mut q = c
+        .prepare("SELECT day, seconds FROM reading_days ORDER BY day")
+        .map_err(|e| e.to_string())?;
+    let days = q
+        .query_map([], |r| Ok(Day { day: r.get(0)?, seconds: r.get(1)? }))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let pages = c
+        .query_row("SELECT COUNT(*) FROM pages_read", [], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    Ok(Stats { days, pages })
+}

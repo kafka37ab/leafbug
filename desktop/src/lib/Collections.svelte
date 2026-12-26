@@ -1,27 +1,14 @@
-<script module lang="ts">
-  // koleksi contoh yang dihapus, berlaku sampai aplikasi ditutup
-  let hidden = $state<number[]>([]);
-</script>
-
 <script lang="ts">
   import { contents, loadCollections } from "./contents.svelte";
   import { lib } from "./version.svelte";
   import { bookGestures } from "./bookGestures";
   import Page from "./Page.svelte";
-  import Cover from "./Cover.svelte";
-  import { sample } from "./sample";
+  import { sample, cover } from "./sample";
   import { api } from "./api";
   import type { Collection } from "./types";
 
   let { title, onback, onopen }: { title: string; onback?: () => void; onopen: (key: number, name: string) => void } = $props();
 
-  // empat koleksi contoh; koleksi buatan pengguna datang dari database
-  const names = ["Weekend Reads", "For Research", "Indonesian Classics", "Travel Companions"];
-  const collections = names.map((name, i) => ({
-    id: i,
-    books: i + 2,
-    cover: { ...sample[i % sample.length], title: name, author: `${i + 2} books`, favorite: false },
-  }));
   let mine = $state<Collection[]>([]);
   api.collectionsList().then((list) => (mine = list)).catch(console.error);
   loadCollections().catch(console.error);
@@ -31,19 +18,16 @@
     return (contents[key] ?? []).filter((id) => sample.some((b) => b.id === id)).length;
   };
   // sampul koleksi = buku pertama, urutannya sama dengan di layar detail
-  const first = (key: number) => {
+  const inside = (key: number) => {
     void lib.v;
-    return sample.find((b) => contents[key]?.includes(b.id));
+    return sample.filter((b) => contents[key]?.includes(b.id));
   };
   const label = (n: number) => `${n} ${n === 1 ? "book" : "books"}`;
-  const total = $derived(
-    mine.reduce((n, c) => n + count(c.id), 0) +
-      collections.filter((c) => !hidden.includes(c.id)).reduce((n, c) => n + count(-c.id - 1), 0),
-  );
+  const total = $derived(mine.reduce((n, c) => n + count(c.id), 0));
 
   // kunci pilihan: koleksi buatan pengguna = id, koleksi contoh = angka negatif
   let selected = $state<number[]>([]);
-  const shown = $derived([...mine.toReversed().map((c) => c.id), ...collections.filter((c) => !hidden.includes(c.id)).map((c) => -c.id - 1)]);
+  const shown = $derived(mine.toReversed().map((c) => c.id));
   let anchor = 0;
   let before: number[] = [];
   function toggle(key: number) {
@@ -63,7 +47,7 @@
   // ada pilihan: klik memilih; tidak ada: buka detail koleksi
   function activate(key: number) {
     if (selected.length) return toggle(key);
-    const name = key < 0 ? collections[-key - 1].cover.title : mine.find((c) => c.id === key)?.name;
+    const name = mine.find((c) => c.id === key)?.name;
     onopen(key, name ?? "");
   }
   const onMobile = () => !!document.documentElement.dataset.mobile;
@@ -79,10 +63,6 @@
     const keys = [...selected];
     selected = [];
     for (const key of keys) {
-      if (key < 0) {
-        hidden.push(-key - 1);
-        continue;
-      }
       try {
         await api.collectionDelete(key);
         mine = mine.filter((c) => c.id !== key);
@@ -94,6 +74,32 @@
 
   // hanya boleh ada satu koleksi kosong
   const hasEmpty = $derived(mine.some((c) => count(c.id) === 0));
+
+  let editing = $state<number | null>(null);
+  let cancelled = false;
+  let error = $state("");
+  function startRename(key: number) {
+    if (selected.length) return toggle(key);
+    cancelled = false;
+    error = "";
+    editing = key;
+  }
+  function selectText(el: HTMLInputElement) {
+    el.focus();
+    el.select();
+  }
+  async function finish(c: Collection, value: string) {
+    editing = null;
+    const name = value.trim();
+    if (cancelled || !name || name === c.name) return;
+    try {
+      await api.collectionRename(c.id, name);
+      c.name = name;
+    } catch (e) {
+      console.error(e);
+      error = String(e).includes("UNIQUE") ? "That name is already used" : "Couldn't rename";
+    }
+  }
 
   let busy = false;
   async function create() {
@@ -115,6 +121,7 @@
 
 <Page {title} {onback} count={`${total} ${total === 1 ? "book" : "books"}`}>
   {#snippet actions()}
+    {#if error}<span class="error">{error}</span>{/if}
     {#if selected.length}
       <button class="delete-collection" onclick={remove}>Delete</button>
     {:else}
@@ -122,33 +129,48 @@
       title={hasEmpty ? "Add a book to your empty collection first" : ""}>New</button>
     {/if}
   {/snippet}
+  {#if mine.length === 0}
+    <p class="hint">No collections yet.</p>
+  {/if}
   <div class="grid">
     {#each mine.toReversed() as c (c.id)}
-      <div class={["card", selected.includes(c.id) && "sel"]} data-book={c.id} use:bookGestures={gestures(c.id)}
-        role="button" tabindex="0" onclick={() => onMobile() && activate(c.id)}
-        onkeydown={(e) => e.key === "Enter" && activate(c.id)}>
-        {#if first(c.id)}
-          <div class="cv"><Cover book={{ ...first(c.id)!, favorite: false }} /></div>
+      <div class={["card", selected.includes(c.id) && "sel"]}>
+        <div data-book={c.id} use:bookGestures={gestures(c.id)}
+          role="button" tabindex="0" aria-label={c.name} onclick={() => onMobile() && activate(c.id)}
+          onkeydown={(e) => e.key === "Enter" && activate(c.id)}>
+          {#if inside(c.id).length}
+            <div class="cv collage" style="--n: {Math.ceil(Math.sqrt(inside(c.id).length))}">
+              {#each inside(c.id) as b (b.id)}
+                <span style={b.image ? `background-image: url("${b.image}")` : `background: ${cover(b.title)}`}></span>
+              {/each}
+            </div>
+          {:else}
+            <div class="cv blank"></div>
+          {/if}
+        </div>
+        {#if editing === c.id}
+          <input class="rename" value={c.name} use:selectText aria-label="Collection name"
+            onblur={(e) => finish(c, e.currentTarget.value)}
+            onkeydown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Escape") cancelled = true;
+              if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+            }} />
         {:else}
-          <div class="cv blank"></div>
+          <button class="name title" title="Rename" onclick={() => startRename(c.id)}>{c.name}</button>
         {/if}
-        <div class="name">{c.name}</div>
         <div class="author">{label(count(c.id))}</div>
-      </div>
-    {/each}
-    {#each collections.filter((c) => !hidden.includes(c.id)) as c (c.id)}
-      <div class={["card", selected.includes(-c.id - 1) && "sel"]} data-book={-c.id - 1} use:bookGestures={gestures(-c.id - 1)}
-        role="button" tabindex="0" onclick={() => onMobile() && activate(-c.id - 1)}
-        onkeydown={(e) => e.key === "Enter" && activate(-c.id - 1)}>
-        <div class="cv"><Cover book={{ ...(first(-c.id - 1) ?? c.cover), favorite: false }} /></div>
-        <div class="name">{c.cover.title}</div>
-        <div class="author">{label(count(-c.id - 1))}</div>
       </div>
     {/each}
   </div>
 </Page>
 
 <style>
+  .collage { display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); gap: 2px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius); background: #48484a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
+  .collage span { min-width: 0; min-height: 0; background-size: cover; background-position: center; }
+  .title { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: text; }
+  .rename { display: block; box-sizing: border-box; width: 100%; padding: 0 4px; border: 2px solid #0a84ff; border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; }
+  .error { color: #ff6b6b; font-size: 13px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 28px 24px; }
   .card { min-width: 0; }
   .cv { margin-bottom: 10px; }

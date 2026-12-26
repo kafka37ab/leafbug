@@ -34,6 +34,11 @@ export const api = {
     invoke<void>("save_progress", { bookId, locator, percent }),
   listRecent: (limit: number) => invoke<Book[]>("list_recent", { limit }),
 
+  // reading stats
+  recordReading: (bookId: number, seconds: number, page: number | null) =>
+    invoke<void>("record_reading", { bookId, seconds, page }),
+  getStats: () => invoke<{ days: { day: string; seconds: number }[]; pages: number }>("get_stats"),
+
   // annotations
   listAnnotations: (bookId: number | null) => invoke<Annotation[]>("list_annotations", { bookId }),
   addAnnotation: (a: Omit<Annotation, "id" | "created_at">) => invoke<Annotation>("add_annotation", { a }),

@@ -11,6 +11,11 @@ export function touch(id: number, percent: number) {
   lib.v++;
 }
 
+export function unmarkFinished(id: number) {
+  localStorage.removeItem(`finished:${id}`);
+  lib.v++;
+}
+
 export function markFinished(id: number) {
   if (isFinished(id)) return;
   localStorage.setItem(`finished:${id}`, new Date().toISOString());

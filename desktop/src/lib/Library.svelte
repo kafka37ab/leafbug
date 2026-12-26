@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isFinished } from "./finished";
+  import { isFinished, unmarkFinished } from "./finished";
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
   import { isFav } from "./favorites.svelte";
@@ -206,6 +206,9 @@
   <div class="bar">
     <span>{selected.length} selected</span>
     <button onclick={() => (selected = [])}>Cancel</button>
+    {#if filter === "finished" && !pick}
+      <button onclick={() => { selected.forEach(unmarkFinished); selected = []; }}>Unmark</button>
+    {/if}
     {#if filter !== "deleted" && !pick}
       <button class="danger" onclick={deleteSelected}>Delete</button>
     {/if}

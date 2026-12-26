@@ -16,8 +16,10 @@
   let drag = $state<number | null>(null);
   let held = false;
   let busy = false;
+  let turned = false;
   // one page render at a time, always catching up to the latest slider position
   async function scrub(v: number) {
+    turned = false;
     drag = v;
     held = true;
     if (busy) return;
@@ -97,6 +99,7 @@
     const mode = untrack(() => layout);
     switchLayout = () => {};
     turn = null;
+    turned = false;
     pages = 0;
     chapterText = "";
     applySize = () => {};
@@ -146,13 +149,13 @@
           pageNo = n;
           seek = (v) => { current = v; return draw(); };
           save(String(n), n / doc.numPages);
-          if (n === doc.numPages) markFinished(id);
+          if (turned && n === doc.numPages) markFinished(id);
         };
         const go = (step: number) => {
           current = Math.min(doc.numPages, Math.max(1, current + step));
           draw();
         };
-        turn = { prev: () => go(-1), next: () => go(1) };
+        turn = { prev: () => { turned = false; go(-1); }, next: () => { turned = current < doc.numPages; go(1); } };
         const redraw = () => draw();
         applySize = () => { zoom = size; draw(); };
         window.addEventListener("resize", redraw);
@@ -201,7 +204,7 @@
             chapter = `Chapter ${at.start.index + 1} of ${chapters}`;
             show();
             save(cfi, at.start.index / chapters);
-            if ((at as any).atEnd) markFinished(id);
+            if (turned && (at as any).atEnd) markFinished(id);
           });
           r.on("keydown", key);
           r.hooks.content.register((c: any) => c.addStylesheetRules({ "body *:not(#x):not(h1):not(h2):not(h3):not(sup):not(sub)": { "font-size": "1em !important" } }));
@@ -226,7 +229,7 @@
           view.display(here);
         };
         seek = (v) => view.display(book.locations.cfiFromLocation(v - 1) as unknown as string);
-        turn = { prev: () => view.prev(), next: () => view.next() };
+        turn = { prev: () => { turned = false; view.prev(); }, next: () => { turned = true; view.next(); } };
         if (!cached) book.locations.generate(1600).then(() => {
           if (closed) return;
           try { localStorage.setItem(pagesKey, book.locations.save() as unknown as string); } catch {}
@@ -251,6 +254,7 @@
   let dir = 0;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   function wheel(e: WheelEvent) {
+    if (isEpub && layout === "scroll") turned = true;
     active();
     if (!turn || !stage || e.ctrlKey || (isEpub && layout === "scroll")) return;
     clearTimeout(quiet);

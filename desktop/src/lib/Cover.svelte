@@ -123,7 +123,7 @@
 <style>
   .holder { display: contents; }
   .holder.lib { display: block; position: relative; }
-  .photo { display: flex; align-items: flex-end; width: 100%; aspect-ratio: 2 / 3; }
+  .photo { display: flex; align-items: flex-end; width: 100%; aspect-ratio: 2 / 3; min-height: 0; }
   .art { position: relative; width: 100%; }
   img { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
   .cover { container-type: inline-size; aspect-ratio: 2 / 3; border-radius: var(--radius); color: #fff; overflow: hidden; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }

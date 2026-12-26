@@ -140,5 +140,4 @@
   :global(:root[data-mobile]) .new { display: inline-block; }
   :global(:root[data-mobile]) .love { opacity: 0 !important; pointer-events: none; }
   :global(:root[data-mobile]) .revealed .love { opacity: 1 !important; pointer-events: auto; transition: opacity 0.15s 0.12s, transform 0.15s; }
-  .love:hover { transform: scale(1.12); }
 </style>

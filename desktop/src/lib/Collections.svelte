@@ -139,7 +139,7 @@
           role="button" tabindex="0" aria-label={c.name} onclick={() => onMobile() && activate(c.id)}
           onkeydown={(e) => e.key === "Enter" && activate(c.id)}>
           {#if inside(c.id).length}
-            <div class="cv collage" style="--n: {Math.ceil(Math.sqrt(inside(c.id).length))}">
+            <div class="cv collage" style="--n: {Math.round(Math.sqrt(inside(c.id).length))}">
               {#each inside(c.id) as b (b.id)}
                 <span style={b.image ? `background-image: url("${b.image}")` : `background: ${cover(b.title)}`}></span>
               {/each}
@@ -166,8 +166,8 @@
 </Page>
 
 <style>
-  .collage { display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); gap: 2px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius); background: #48484a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
-  .collage span { min-width: 0; min-height: 0; background-size: cover; background-position: center; }
+  .collage { display: flex; flex-wrap: wrap; gap: 2px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius); background: #48484a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
+  .collage span { flex: 1 1 calc(100% / var(--n) - 2px); min-width: 0; min-height: 0; background-size: cover; background-position: center; }
   .title { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: text; }
   .rename { display: block; box-sizing: border-box; width: 100%; padding: 0 4px; border: 2px solid #0a84ff; border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; }
   .error { color: #ff6b6b; font-size: 13px; }

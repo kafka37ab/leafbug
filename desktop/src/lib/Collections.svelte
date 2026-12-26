@@ -27,7 +27,8 @@
 
   // kunci pilihan: koleksi buatan pengguna = id, koleksi contoh = angka negatif
   let selected = $state<number[]>([]);
-  const shown = $derived(mine.toReversed().map((c) => c.id));
+  const visible = $derived(mine.filter((c) => count(c.id) > 0));
+  const shown = $derived(visible.toReversed().map((c) => c.id));
   let anchor = 0;
   let before: number[] = [];
   function toggle(key: number) {
@@ -72,9 +73,6 @@
     }
   }
 
-  // hanya boleh ada satu koleksi kosong
-  const hasEmpty = $derived(mine.some((c) => count(c.id) === 0));
-
   let editing = $state<number | null>(null);
   let cancelled = false;
   let error = $state("");
@@ -103,12 +101,16 @@
 
   let busy = false;
   async function create() {
-    if (busy || hasEmpty) return;
+    if (busy) return;
     busy = true;
     try {
-      let n = 1;
-      while (mine.some((c) => c.name === `Untitled ${n}`)) n++;
-      mine.push(await api.collectionCreate(`Untitled ${n}`, []));
+      // drop abandoned empty collections (hidden from this page)
+      const list = await api.collectionsList();
+      for (const c of list) if (!c.book_ids.length) await api.collectionDelete(c.id);
+      let name = "Untitled";
+      for (let n = 2; list.some((c) => c.book_ids.length && c.name === name); n++) name = `Untitled ${n}`;
+      const made = await api.collectionCreate(name, []);
+      onopen(made.id, made.name);
     } catch (e) {
       console.error(e);
     } finally {
@@ -125,15 +127,14 @@
     {#if selected.length}
       <button class="delete-collection" onclick={remove}>Delete</button>
     {:else}
-    <button class="new-collection" onclick={create} disabled={hasEmpty}
-      title={hasEmpty ? "Add a book to your empty collection first" : ""}>New</button>
+    <button class="new-collection" onclick={create}>New</button>
     {/if}
   {/snippet}
-  {#if mine.length === 0}
+  {#if visible.length === 0}
     <p class="hint">No collections yet.</p>
   {/if}
   <div class="grid">
-    {#each mine.toReversed() as c (c.id)}
+    {#each visible.toReversed() as c (c.id)}
       <div class={["card", selected.includes(c.id) && "sel"]}>
         <div data-book={c.id} use:bookGestures={gestures(c.id)}
           role="button" tabindex="0" aria-label={c.name} onclick={() => onMobile() && activate(c.id)}
@@ -182,4 +183,6 @@
   .card.sel .cv { outline: 3px solid #0a84ff; outline-offset: 4px; border-radius: var(--radius); }
   .delete-collection { padding: 6px 16px; border-radius: 999px; background: var(--surface); color: #ff6b6b; font-size: 14px; font-weight: 600; }
   .new-collection:disabled { opacity: 0.4; cursor: default; }
+  /* red-delete */
+  .delete-collection { background: #e5484d; color: #fff; }
 </style>

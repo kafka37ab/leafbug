@@ -84,7 +84,7 @@
   }
   function selectText(el: HTMLInputElement) {
     el.focus();
-    el.select();
+    el.setSelectionRange(el.value.length, el.value.length);
   }
   async function finish(c: Collection, value: string) {
     editing = null;
@@ -170,7 +170,7 @@
   .collage { display: flex; flex-wrap: wrap; gap: 2px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--radius); background: #48484a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35); }
   .collage span { flex: 1 1 calc(100% / var(--n) - 2px); min-width: 0; min-height: 0; background-size: cover; background-position: center; }
   .title { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: text; }
-  .rename { display: block; box-sizing: border-box; width: 100%; padding: 0 4px; border: 2px solid #0a84ff; border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; }
+  .rename { display: block; box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-weight: 600; }
   .error { color: #ff6b6b; font-size: 13px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 28px 24px; }
   .card { min-width: 0; }
@@ -187,4 +187,6 @@
   .delete-collection { background: #e5484d; color: #fff; }
   /* no-ring */
   .rename, .rename:focus, .rename:focus-visible { border-color: transparent; outline: none; box-shadow: none; }
+  .rename { transform-origin: left center; animation: grow 0.15s ease-out forwards; }
+  @keyframes grow { to { transform: scale(1.15); } }
 </style>

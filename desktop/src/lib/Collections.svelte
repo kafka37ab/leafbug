@@ -185,4 +185,6 @@
   .new-collection:disabled { opacity: 0.4; cursor: default; }
   /* red-delete */
   .delete-collection { background: #e5484d; color: #fff; }
+  /* no-ring */
+  .rename, .rename:focus, .rename:focus-visible { border-color: transparent; outline: none; box-shadow: none; }
 </style>

@@ -3,12 +3,13 @@
   import { cover, type Sample } from "./sample";
   import { isFav, toggleFav } from "./favorites.svelte";
   import { isWant, toggleWant } from "./want.svelte";
+  import { isFinished } from "./finished";
 
   let { book, lovable = false }: { book: Sample; lovable?: boolean } = $props();
   const fav = $derived(isFav(book));
 
   // iPad: ikon hati dan bookmark baru muncul setelah cover ditekan lama
-  const isNew = $derived(lovable && book.id % 4 === 0); // TODO: placeholder, ganti dengan data asli (belum pernah dibuka)
+  const isNew = $derived(lovable && !book.readAt && !isFinished(book.id) && Date.now() / 1000 - (book.addedAt ?? 0) < 3 * 86400);
   const want = $derived(isWant(book));
   let revealed = $state(false);
   let broken = $state(false); // gambar sampul rusak: pakai sampul buatan
@@ -136,8 +137,7 @@
   .art { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform 0.18s ease-out; }
   .art.revealed { transform: scale(1.06); z-index: 5; }
   .want { right: 8px; left: auto; }
-  .new { display: none; position: absolute; left: 0; top: calc(100% + 8px); padding: 3px 9px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
-  :global(:root[data-mobile]) .new { display: inline-block; }
+  .new { position: absolute; left: 8px; bottom: 8px; z-index: 6; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); padding: 3px 9px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
   :global(:root[data-mobile]) .love { opacity: 0 !important; pointer-events: none; }
   :global(:root[data-mobile]) .revealed .love { opacity: 1 !important; pointer-events: auto; transition: opacity 0.15s 0.12s, transform 0.15s; }
 </style>

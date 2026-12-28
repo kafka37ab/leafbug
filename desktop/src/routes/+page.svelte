@@ -96,7 +96,7 @@
       {:else if soonViews.includes(view)}
         <Soon {title} {onback} />
       {:else}
-        <Import {title} {onback} />
+        <Import {title} {onback} ondone={() => go("all")} />
       {/if}
     </main>
   </div>

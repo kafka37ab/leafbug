@@ -283,6 +283,32 @@
     else turn.prev();
   }
 
+  // iPad: swipe up or left for the next page, down or right for the previous one
+  let from: { x: number; y: number; top: boolean; bottom: boolean } | null = null;
+  function touchStart(e: TouchEvent) {
+    active();
+    const t = e.touches[0];
+    from = e.touches.length === 1 && stage
+      ? { x: t.clientX, y: t.clientY, top: stage.scrollTop <= 1, bottom: stage.scrollHeight - stage.clientHeight - stage.scrollTop <= 1 }
+      : null;
+  }
+  function touchEnd(e: TouchEvent) {
+    const start = from;
+    from = null;
+    if (!start || !turn || !stage) return;
+    if (isEpub && layout === "scroll") { turned = true; return; }
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 50) return;
+    const sideways = Math.abs(dx) > Math.abs(dy);
+    const forward = sideways ? dx < 0 : dy < 0;
+    // a tall or zoomed PDF page scrolls first, and turns from its edge
+    if (!isEpub && !sideways && !(forward ? start.bottom : start.top)) return;
+    if (!isEpub && sideways && stage.scrollWidth > stage.clientWidth) return;
+    if (forward) turn.next();
+    else turn.prev();
+  }
+
   function key(e: KeyboardEvent) {
     active();
     // Command + / - seperti Apple Books
@@ -308,7 +334,11 @@
       <Toolbar {layout} {setLayout} {changeSize} {size} epub={isEpub} />
     {/if}
   </header>
-  <div class={["stage", isEpub && "epub"]} bind:this={stage} onwheel={wheel}></div>
+  <div class={["stage", isEpub && "epub"]} bind:this={stage} onwheel={wheel} ontouchstart={touchStart} ontouchend={touchEnd}></div>
+  {#if turn}
+    <button class="nav prev" onclick={() => turn?.prev()} aria-label="Previous page">&#8249;</button>
+    <button class="nav next" onclick={() => turn?.next()} aria-label="Next page">&#8250;</button>
+  {/if}
   <input class="scrub" type="range" min="1" max={pages || 1} value={drag ?? pageNo} disabled={!pages} aria-label="Go to page"
     oninput={(e) => scrub(Number(e.currentTarget.value))}
     onchange={(e) => { held = false; if (!busy) drag = null; e.currentTarget.blur(); }} />
@@ -335,4 +365,11 @@
   .scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-left: -4px; border-radius: 50%; background: var(--muted); }
   .scrub:disabled { opacity: 0.4; }
   .stage :global(.epub-container)::-webkit-scrollbar { display: none; }
+
+  .nav { display: none; position: fixed; top: 50%; transform: translateY(-50%); z-index: 20; width: 40px; height: 72px; align-items: center; justify-content: center; border: 0; background: none; color: inherit; opacity: .45; font-size: 36px; }
+  .nav.prev { left: 0; }
+  .nav.next { right: 0; }
+  .nav:active { opacity: 1; }
+  :global(html[data-mobile]) .nav { display: flex; }
+  :global(html[data-mobile]) .stage { margin-left: 40px; margin-right: 40px; }
 </style>

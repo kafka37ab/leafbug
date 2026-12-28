@@ -78,7 +78,7 @@ pub fn record_reading(book_id: i64, seconds: u32, page: Option<u32>) -> Result<(
 pub fn get_stats() -> Result<Stats, String> {
     let c = db::open().map_err(|e| e.to_string())?;
     let mut q = c
-        .prepare("SELECT day, seconds FROM reading_days ORDER BY day")
+        .prepare("SELECT day, SUM(seconds) FROM (SELECT day, seconds FROM reading_days UNION ALL SELECT day, seconds FROM peer_days) GROUP BY day ORDER BY day")
         .map_err(|e| e.to_string())?;
     let days = q
         .query_map([], |r| Ok(Day { day: r.get(0)?, seconds: r.get(1)? }))

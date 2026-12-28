@@ -49,7 +49,7 @@
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
   import { cover } from "./sample";
-  let { title, onback }: { title: string; onback?: () => void } = $props();
+  let { title, onback, ondone }: { title: string; onback?: () => void; ondone?: () => void } = $props();
 
   let dragging = $state(false);
 
@@ -58,6 +58,13 @@
     if (job.done === job.total) {
       Object.assign(job, { done: 0, total: 0, skipped: 0, failed: 0, slots: [] });
     }
+  });
+
+  // like the companion app: show the result briefly, then open the library
+  $effect(() => {
+    if (!job.total || job.done < job.total || job.failed || dragging) return;
+    const timer = setTimeout(() => ondone?.(), 1600);
+    return () => clearTimeout(timer);
   });
 
   const status = $derived.by(() => {

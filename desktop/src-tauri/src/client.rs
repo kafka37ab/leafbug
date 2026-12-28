@@ -114,6 +114,7 @@ pub async fn sync_from_desktop<R: Runtime>(
     let http = reqwest::Client::builder()
         .no_proxy()
         .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
     let fetch = |path: String| {
@@ -146,17 +147,20 @@ pub async fn sync_from_desktop<R: Runtime>(
     progress.total = books.len();
     emit(&app, &progress);
 
-    for book in books {
+    for book in &books {
         progress.current = book.title.clone();
         progress.file_pct = 0.0;
         emit(&app, &progress);
 
-        let have: i64 = db::open()
+        // Skip only if the file is really there; a missing file is fetched again.
+        let found: Option<String> = db::open()
             .and_then(|c| {
-                c.query_row("SELECT COUNT(*) FROM books WHERE hash = ?1", [&book.hash], |r| r.get(0))
+                use rusqlite::OptionalExtension;
+                c.query_row("SELECT path FROM books WHERE hash = ?1", [&book.hash], |r| r.get(0)).optional()
             })
             .map_err(|e| e.to_string())?;
-        if have > 0 {
+        let repair = found.map(|p| std::path::PathBuf::from(db::resolve(p)));
+        if repair.as_ref().is_some_and(|p| p.exists()) {
             report.skipped_duplicates += 1;
             progress.skipped += 1;
             progress.done += 1;
@@ -165,14 +169,29 @@ pub async fn sync_from_desktop<R: Runtime>(
         }
 
         let ext = if book.format == "pdf" { "pdf" } else { "epub" };
-        let name = book.title.replace(['/', '\\'], "-");
+        let mut name = book.title.replace(['/', '\\'], "-");
+        while name.len() > 180 {
+            name.pop();
+        }
         let part = tmp.join(format!("{name}.{ext}"));
-        let result = async {
-            let resp = fetch(format!("/api/books/{}/file", book.id))
-                .await
-                .map_err(|e| e.to_string())?;
-            let bytes = download(resp, &mut progress, &app).await?;
+        let result: Result<bool, String> = async {
+            let mut tries = 0;
+            let bytes = loop {
+                let got = match fetch(format!("/api/books/{}/file", book.id)).await {
+                    Ok(resp) => download(resp, &mut progress, &app).await,
+                    Err(e) => Err(e.to_string()),
+                };
+                tries += 1;
+                match got {
+                    Ok(bytes) => break bytes,
+                    Err(e) if tries >= 3 => return Err(e),
+                    Err(_) => tokio::time::sleep(Duration::from_secs(1)).await,
+                }
+            };
             std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
+            if crate::hashing::hash_file(&part).map_err(|e| e.to_string())? != book.hash {
+                return Err("file does not match the Mac's copy".into());
+            }
             let c = db::open().map_err(|e| e.to_string())?;
             library::import_one(&c, &part)
         }
@@ -195,6 +214,121 @@ pub async fn sync_from_desktop<R: Runtime>(
         progress.done += 1;
         progress.file_pct = 1.0;
         emit(&app, &progress);
+    }
+
+    // The Mac's details win, for new and existing books.
+    let c = db::open().map_err(|e| e.to_string())?;
+    for book in &books {
+        c.execute(
+            "UPDATE books SET title = ?1, author = ?2, added_at = ?3 WHERE hash = ?4",
+            rusqlite::params![book.title, book.author, book.added_at, book.hash],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    // Want to Read goes both ways.
+    let synced: Result<(), String> = async {
+        let mine = books::want_list(&db::open().map_err(|e| e.to_string())?)?;
+        let merged: Vec<books::Want> = http
+            .post(format!("{base}/api/want"))
+            .bearer_auth(&token)
+            .json(&mine)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+        books::merge_want(&db::open().map_err(|e| e.to_string())?, &merged)
+    }
+    .await;
+    if let Err(e) = synced {
+        report.failed.push(format!("Want to Read: {e}"));
+    }
+
+    // Favorites go both ways too.
+    let synced: Result<(), String> = async {
+        let mine = books::fav_list(&db::open().map_err(|e| e.to_string())?)?;
+        let merged: Vec<books::Fav> = http
+            .post(format!("{base}/api/favorites"))
+            .bearer_auth(&token)
+            .json(&mine)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+        books::merge_fav(&db::open().map_err(|e| e.to_string())?, &merged)
+    }
+    .await;
+    if let Err(e) = synced {
+        report.failed.push(format!("Favorites: {e}"));
+    }
+
+    // Finished goes both ways too.
+    let synced: Result<(), String> = async {
+        let mine = books::done_list(&db::open().map_err(|e| e.to_string())?)?;
+        let merged: Vec<books::Done> = http
+            .post(format!("{base}/api/finished"))
+            .bearer_auth(&token)
+            .json(&mine)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+        books::merge_done(&db::open().map_err(|e| e.to_string())?, &merged)
+    }
+    .await;
+    if let Err(e) = synced {
+        report.failed.push(format!("Finished: {e}"));
+    }
+
+    // Reading positions go both ways too.
+    let synced: Result<(), String> = async {
+        let mine = books::pos_list(&db::open().map_err(|e| e.to_string())?)?;
+        let merged: Vec<books::Pos> = http
+            .post(format!("{base}/api/progress"))
+            .bearer_auth(&token)
+            .json(&mine)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+        books::merge_pos(&db::open().map_err(|e| e.to_string())?, &merged)
+    }
+    .await;
+    if let Err(e) = synced {
+        report.failed.push(format!("Continue Reading: {e}"));
+    }
+
+    // Reading stats go both ways too.
+    let synced: Result<(), String> = async {
+        let mine = books::reading(&db::open().map_err(|e| e.to_string())?)?;
+        let theirs: books::Reading = http
+            .post(format!("{base}/api/stats"))
+            .bearer_auth(&token)
+            .json(&mine)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+        books::merge_reading(&db::open().map_err(|e| e.to_string())?, &theirs)
+    }
+    .await;
+    if let Err(e) = synced {
+        report.failed.push(format!("Stats: {e}"));
     }
 
     progress.stage = "done";

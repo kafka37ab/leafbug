@@ -5,6 +5,7 @@ export type Sample = Pick<Book, "id" | "title" | "author" | "format" | "favorite
   status: "none" | "want" | "finished";
   percent: number; // progres baca 0..100
   readAt?: number;
+  addedAt?: number;
   image?: string; // file di static/covers
 };
 

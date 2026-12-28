@@ -24,7 +24,7 @@
   const explore = $derived.by(() => {
     void lib.v;
     return sample
-      .filter((b) => b.percent === 0 && !isFinished(b.id) && !isWant(b) && !isFav(b))
+      .filter((b) => b.percent === 0 && !b.readAt && !isFinished(b.id) && !isWant(b) && !isFav(b))
       .sort((a, b) => order(a.id) - order(b.id))
       .slice(0, 10);
   });

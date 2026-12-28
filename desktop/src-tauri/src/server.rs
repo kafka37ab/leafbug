@@ -1,12 +1,13 @@
 // Desktop: server lokal untuk iPad. Semua route wajib memakai token sesi.
 use crate::{books, db};
+use tauri::Emitter;
 use axum::{
     Json, Router,
     extract::{Path, Request, State},
     http::{StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde::Serialize;
 use std::sync::{
@@ -83,13 +84,13 @@ async fn file(Path(id): Path<i64>) -> Result<Vec<u8>, StatusCode> {
 }
 
 #[tauri::command]
-pub async fn start_session(state: tauri::State<'_, AppState>) -> Result<SessionInfo, String> {
+pub async fn start_session(handle: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<SessionInfo, String> {
     let mut session = state.session.lock().await;
-    if let Some(s) = session.as_ref() {
+    let ip = local_ip_address::local_ip().map_err(|e| format!("no network: {e}"))?;
+    // A new Wi-Fi address needs a new QR code.
+    if let Some(s) = session.as_ref().filter(|s| s.url.contains(&format!("h={ip}&"))) {
         return Ok(s.clone());
     }
-
-    let ip = local_ip_address::local_ip().map_err(|e| format!("no network: {e}"))?;
     let mut raw = [0u8; 16];
     getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
     let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
@@ -107,6 +108,81 @@ pub async fn start_session(state: tauri::State<'_, AppState>) -> Result<SessionI
         .route("/api/books", get(list))
         .route("/api/manifest", get(manifest))
         .route("/api/books/{id}/file", get(file))
+        .route(
+            "/api/stats",
+            post(|Json(other): Json<books::Reading>| async move {
+                let merge = || -> Result<books::Reading, String> {
+                    let c = db::open().map_err(|e| e.to_string())?;
+                    books::merge_reading(&c, &other)?;
+                    books::reading(&c)
+                };
+                merge().map(Json).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+            }),
+        )
+        .route("/api/progress", {
+            let handle = handle.clone();
+            post(move |Json(items): Json<Vec<books::Pos>>| {
+                let handle = handle.clone();
+                async move {
+                    let merge = || -> Result<Vec<books::Pos>, String> {
+                        let c = db::open().map_err(|e| e.to_string())?;
+                        books::merge_pos(&c, &items)?;
+                        books::pos_list(&c)
+                    };
+                    let merged = merge().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                    let _ = handle.emit("want-changed", ());
+                    Ok::<_, StatusCode>(Json(merged))
+                }
+            })
+        })
+        .route("/api/finished", {
+            let handle = handle.clone();
+            post(move |Json(items): Json<Vec<books::Done>>| {
+                let handle = handle.clone();
+                async move {
+                    let merge = || -> Result<Vec<books::Done>, String> {
+                        let c = db::open().map_err(|e| e.to_string())?;
+                        books::merge_done(&c, &items)?;
+                        books::done_list(&c)
+                    };
+                    let merged = merge().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                    let _ = handle.emit("want-changed", ());
+                    Ok::<_, StatusCode>(Json(merged))
+                }
+            })
+        })
+        .route("/api/favorites", {
+            let handle = handle.clone();
+            post(move |Json(items): Json<Vec<books::Fav>>| {
+                let handle = handle.clone();
+                async move {
+                    let merge = || -> Result<Vec<books::Fav>, String> {
+                        let c = db::open().map_err(|e| e.to_string())?;
+                        books::merge_fav(&c, &items)?;
+                        books::fav_list(&c)
+                    };
+                    let merged = merge().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                    let _ = handle.emit("want-changed", ());
+                    Ok::<_, StatusCode>(Json(merged))
+                }
+            })
+        })
+        .route(
+            "/api/want",
+            post(move |Json(items): Json<Vec<books::Want>>| {
+                let handle = handle.clone();
+                async move {
+                    let merge = || -> Result<Vec<books::Want>, String> {
+                        let c = db::open().map_err(|e| e.to_string())?;
+                        books::merge_want(&c, &items)?;
+                        books::want_list(&c)
+                    };
+                    let merged = merge().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                    let _ = handle.emit("want-changed", ());
+                    Ok::<_, StatusCode>(Json(merged))
+                }
+            }),
+        )
         .layer(middleware::from_fn_with_state(guard, auth));
     tauri::async_runtime::spawn(async move {
         if let Err(e) = axum::serve(listener, app).await {

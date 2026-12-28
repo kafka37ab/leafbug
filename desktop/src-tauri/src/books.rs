@@ -67,7 +67,7 @@ pub fn get_favorites() -> Result<Vec<i64>, String> {
 #[tauri::command]
 pub fn set_want(id: i64, value: bool) -> Result<(), String> {
     let c = db::open().map_err(|e| e.to_string())?;
-    c.execute("UPDATE books SET want = ?1 WHERE id = ?2", rusqlite::params![value, id])
+    c.execute("UPDATE books SET want = ?1, want_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) WHERE id = ?2", rusqlite::params![value, id])
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -75,7 +75,7 @@ pub fn set_want(id: i64, value: bool) -> Result<(), String> {
 #[tauri::command]
 pub fn set_favorite(id: i64, value: bool) -> Result<(), String> {
     let c = db::open().map_err(|e| e.to_string())?;
-    c.execute("UPDATE books SET favorite = ?1 WHERE id = ?2", rusqlite::params![value, id])
+    c.execute("UPDATE books SET favorite = ?1, fav_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) WHERE id = ?2", rusqlite::params![value, id])
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -163,4 +163,171 @@ pub fn set_meta(id: i64, title: String, author: String) -> Result<(), String> {
     c.execute("UPDATE books SET title = ?1, author = NULLIF(?2, '') WHERE id = ?3", rusqlite::params![title, author, id])
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Want {
+    pub hash: String,
+    pub want: bool,
+    pub want_at: i64,
+}
+
+pub(crate) fn want_list(c: &Connection) -> Result<Vec<Want>, String> {
+    let mut q = c.prepare("SELECT hash, want, want_at FROM books").map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| Ok(Want { hash: r.get(0)?, want: r.get(1)?, want_at: r.get(2)? }))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// The later change wins. On a tie (marks made before syncing existed), a mark is kept.
+pub(crate) fn merge_want(c: &Connection, list: &[Want]) -> Result<(), String> {
+    for w in list {
+        c.execute(
+            "UPDATE books SET want = CASE WHEN ?2 > want_at THEN ?1 WHEN ?2 = want_at THEN (want OR ?1) ELSE want END, want_at = MAX(want_at, ?2) WHERE hash = ?3",
+            rusqlite::params![w.want, w.want_at, w.hash],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Fav {
+    pub hash: String,
+    pub favorite: bool,
+    pub fav_at: i64,
+}
+
+pub(crate) fn fav_list(c: &Connection) -> Result<Vec<Fav>, String> {
+    let mut q = c.prepare("SELECT hash, favorite, fav_at FROM books").map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| Ok(Fav { hash: r.get(0)?, favorite: r.get(1)?, fav_at: r.get(2)? }))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// The later change wins. On a tie (marks made before syncing existed), a mark is kept.
+pub(crate) fn merge_fav(c: &Connection, list: &[Fav]) -> Result<(), String> {
+    for f in list {
+        c.execute(
+            "UPDATE books SET favorite = CASE WHEN ?2 > fav_at THEN ?1 WHEN ?2 = fav_at THEN (favorite OR ?1) ELSE favorite END, fav_at = MAX(fav_at, ?2) WHERE hash = ?3",
+            rusqlite::params![f.favorite, f.fav_at, f.hash],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_finished(id: i64, value: bool) -> Result<(), String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    c.execute("UPDATE books SET finished = ?1, finished_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) WHERE id = ?2", rusqlite::params![value, id])
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn finished_marks() -> Result<Vec<(i64, bool, i64)>, String> {
+    let c = db::open().map_err(|e| e.to_string())?;
+    let mut q = c.prepare("SELECT id, finished, finished_at FROM books").map_err(|e| e.to_string())?;
+    let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Done {
+    pub hash: String,
+    pub finished: bool,
+    pub finished_at: i64,
+}
+
+pub(crate) fn done_list(c: &Connection) -> Result<Vec<Done>, String> {
+    let mut q = c.prepare("SELECT hash, finished, finished_at FROM books").map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| Ok(Done { hash: r.get(0)?, finished: r.get(1)?, finished_at: r.get(2)? }))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+pub(crate) fn merge_done(c: &Connection, list: &[Done]) -> Result<(), String> {
+    for d in list {
+        c.execute(
+            "UPDATE books SET finished = CASE WHEN ?2 > finished_at THEN ?1 WHEN ?2 = finished_at THEN (finished OR ?1) ELSE finished END, finished_at = MAX(finished_at, ?2) WHERE hash = ?3",
+            rusqlite::params![d.finished, d.finished_at, d.hash],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Pos {
+    pub hash: String,
+    pub locator: String,
+    pub percent: f64,
+    pub updated_at: i64,
+}
+
+pub(crate) fn pos_list(c: &Connection) -> Result<Vec<Pos>, String> {
+    let mut q = c
+        .prepare("SELECT b.hash, p.locator, p.percent, p.updated_at FROM progress p JOIN books b ON b.id = p.book_id")
+        .map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| Ok(Pos { hash: r.get(0)?, locator: r.get(1)?, percent: r.get(2)?, updated_at: r.get(3)? }))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// The latest reading wins.
+pub(crate) fn merge_pos(c: &Connection, list: &[Pos]) -> Result<(), String> {
+    for p in list {
+        c.execute(
+            "INSERT INTO progress (book_id, locator, percent, updated_at) SELECT id, ?2, ?3, ?4 FROM books WHERE hash = ?1 ON CONFLICT(book_id) DO UPDATE SET locator = excluded.locator, percent = excluded.percent, updated_at = excluded.updated_at WHERE excluded.updated_at > progress.updated_at",
+            rusqlite::params![p.hash, p.locator, p.percent, p.updated_at],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Reading {
+    /// time recorded on the sending device only: (day, seconds)
+    pub days: Vec<(String, i64)>,
+    /// pages read: (book hash, page)
+    pub pages: Vec<(String, i64)>,
+}
+
+fn pairs(c: &Connection, sql: &str) -> Result<Vec<(String, i64)>, String> {
+    let mut q = c.prepare(sql).map_err(|e| e.to_string())?;
+    let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+pub(crate) fn reading(c: &Connection) -> Result<Reading, String> {
+    Ok(Reading {
+        days: pairs(c, "SELECT day, seconds FROM reading_days")?,
+        pages: pairs(c, "SELECT b.hash, p.page FROM pages_read p JOIN books b ON b.id = p.book_id")?,
+    })
+}
+
+/// Time from both devices adds up; a page read on both counts once.
+pub(crate) fn merge_reading(c: &Connection, other: &Reading) -> Result<(), String> {
+    let tx = c.unchecked_transaction().map_err(|e| e.to_string())?;
+    for (day, seconds) in &other.days {
+        tx.execute(
+            "INSERT INTO peer_days (day, seconds) VALUES (?1, ?2) ON CONFLICT(day) DO UPDATE SET seconds = MAX(seconds, excluded.seconds)",
+            rusqlite::params![day, seconds],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    for (hash, page) in &other.pages {
+        tx.execute(
+            "INSERT OR IGNORE INTO pages_read (book_id, page) SELECT id, ?2 FROM books WHERE hash = ?1",
+            rusqlite::params![hash, page],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())
 }

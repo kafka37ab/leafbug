@@ -1,4 +1,8 @@
 import { api } from "./api";
+import { loadFinished } from "./finished";
+import { applyFav, isFav } from "./favorites.svelte";
+import { listen } from "@tauri-apps/api/event";
+import { applyWant, isWant } from "./want.svelte";
 import { fixMeta } from "./meta";
 import { coverFor } from "./covers";
 import { countPages } from "./pages";
@@ -27,18 +31,47 @@ export async function syncImported(): Promise<Sample[]> {
     countPages(id, b.path);
     fixMeta(b);
     const has = () => sample.some((s) => s.id === id);
-    if (has()) continue;
-    const image = await coverFor(b.hash, b.path);
+    const old = sample.find((s) => s.id === id);
+    if (old) {
+      const pos = await api.getProgress(b.id).catch(() => null);
+      const readAt = Number(pos?.updated_at ?? 0);
+      if (pos && old.readAt !== readAt) {
+        old.percent = Math.round(pos.percent * 100);
+        old.readAt = readAt;
+        changed = true;
+      }
+      if (isFav(old) !== b.favorite) {
+        old.favorite = b.favorite;
+        applyFav(id, b.favorite);
+        changed = true;
+      }
+      if (isWant(old) !== b.want) {
+        old.want = b.want;
+        applyWant(id, b.want);
+        changed = true;
+      }
+      if (old.title !== b.title || old.author !== (b.author ?? "")) {
+        old.title = b.title;
+        old.author = b.author ?? "";
+        changed = true;
+      }
+      continue;
+    }
+    const image = await coverFor(b.hash, b.path).catch(() => undefined);
     const p = await api.getProgress(b.id).catch(() => null);
     if (has()) continue; // sudah dimasukkan oleh sync lain
     const entry: Sample = {
       id, title: b.title, author: b.author ?? "", format: b.format,
-      favorite: b.favorite, want: b.want, status: "none", percent: Math.round((p?.percent ?? 0) * 100), readAt: Number(p?.updated_at ?? 0), image,
+      favorite: b.favorite, want: b.want, addedAt: b.added_at, status: "none", percent: Math.round((p?.percent ?? 0) * 100), readAt: Number(p?.updated_at ?? 0), image,
     };
     sample.push(entry);
     fresh.push(entry);
     changed = true;
   }
+  await loadFinished();
   if (changed) lib.v++;
   return fresh;
 }
+
+// Mac: the iPad just sent its Want to Read changes.
+if (typeof window !== "undefined") listen("want-changed", () => syncImported().catch(console.error));

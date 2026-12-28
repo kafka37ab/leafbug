@@ -129,6 +129,25 @@ pub fn init() -> Result<()> {
             return Err(e);
         }
     }
+    if let Err(e) = c.execute("ALTER TABLE books ADD COLUMN want_at INTEGER NOT NULL DEFAULT 0", []) {
+        if !e.to_string().contains("duplicate column") {
+            return Err(e);
+        }
+    }
+    if let Err(e) = c.execute("ALTER TABLE books ADD COLUMN fav_at INTEGER NOT NULL DEFAULT 0", []) {
+        if !e.to_string().contains("duplicate column") {
+            return Err(e);
+        }
+    }
+    for column in ["finished", "finished_at"] {
+        if let Err(e) = c.execute(&format!("ALTER TABLE books ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"), []) {
+            if !e.to_string().contains("duplicate column") {
+                return Err(e);
+            }
+        }
+    }
+    // reading time recorded on the other device, kept apart so it is never counted twice
+    c.execute("CREATE TABLE IF NOT EXISTS peer_days (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL)", [])?;
     migrate(&c)?;
     Ok(())
 }

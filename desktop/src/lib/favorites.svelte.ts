@@ -11,3 +11,6 @@ export function toggleFav(b: Sample) {
   changed[b.id] = value;
   if (b.id >= IMPORTED) api.setFavorite(b.id - IMPORTED, value).catch(console.error);
 }
+
+/** A value that arrived from a sync. */
+export const applyFav = (id: number, value: boolean) => (changed[id] = value);

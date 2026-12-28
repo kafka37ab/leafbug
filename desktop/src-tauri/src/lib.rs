@@ -24,6 +24,35 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                use tauri::menu::{Menu, MenuItem, MenuItemKind};
+                use tauri::Manager;
+                let about = MenuItem::with_id(app, "about", "About Leafbug", true, None::<&str>)?;
+                let menu = Menu::default(app.handle())?;
+                if let Some(MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
+                    first.remove_at(0)?;
+                    first.insert(&about, 0)?;
+                }
+                app.set_menu(menu)?;
+                app.on_menu_event(|app, event| {
+                    if event.id().as_ref() != "about" {
+                        return;
+                    }
+                    if let Some(w) = app.get_webview_window("about") {
+                        let _ = w.set_focus();
+                        return;
+                    }
+                    let url = tauri::WebviewUrl::App("about.html".into());
+                    let _ = tauri::WebviewWindowBuilder::new(app, "about", url)
+                        .title("")
+                        .inner_size(280.0, 230.0)
+                        .resizable(false)
+                        .minimizable(false)
+                        .maximizable(false)
+                        .build();
+                });
+            }
             db::init().map_err(|e| e.to_string())?;
             use tauri::Manager;
             if let Some(w) = app.get_webview_window("main") {
@@ -51,6 +80,7 @@ pub fn run() {
             books::get_favorites,
             books::set_favorite,
             books::set_want, books::set_meta,
+            books::set_finished, books::finished_marks,
             books::delete_book,
             books::get_deleted,
             books::recover_book,

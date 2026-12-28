@@ -34,7 +34,7 @@
       </button>
     {/if}
     {#if editing}
-      <input class="rename" value={title} use:select aria-label="Collection name"
+      <input class="rename" value={title} size={Math.max(title.length, 8)} use:select aria-label="Collection name"
         onblur={(e) => finish(e.currentTarget.value)}
         onkeydown={(e) => {
           if (e.key === "Escape") cancelled = true;
@@ -68,4 +68,8 @@
   .count { color: var(--muted); font-size: 14px; font-weight: 600; }
   .scroll.bare { scrollbar-width: none; }
   .scroll.bare::-webkit-scrollbar { display: none; }
+  /* no-ring */
+  .rename, .rename:focus, .rename:focus-visible { border-color: transparent; outline: none; box-shadow: none; }
+  /* rename-size */
+  input.rename { box-sizing: border-box; width: auto; max-width: 50%; height: 36px; margin: 0 -8px; padding: 0 6px; font-family: inherit; font-size: 26px; font-weight: 700; line-height: 32px; letter-spacing: -0.01em; }
 </style>

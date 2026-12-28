@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leafbug: book reader</title>
+<meta name="description" content="Leafbug is a light, tidy, offline EPUB and PDF reader.">
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Literata:opsz,wght@7..72,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#fafaf7;--ink:#1d1d1b;--soft:#6b6b66;--line:#e0e0d8;--leaf:#47802f;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#161815;--ink:#ecece6;--soft:#a3a69c;--line:#33372f;--leaf:#85c66c;--on:#10170c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 Literata,Georgia,serif}
+h1,h2,h3,nav,button,.ui{font-family:"Bricolage Grotesque",system-ui,sans-serif}
+.wrap{max-width:1040px;margin:auto;padding:0 24px}
+nav{display:flex;gap:24px;align-items:center;padding-top:20px;padding-bottom:20px}
+nav a{color:var(--soft);text-decoration:none}
+nav a:first-child{margin-right:auto;color:var(--ink);font-weight:800;font-size:22px}
+nav a[aria-current]{color:var(--ink);text-decoration:underline;text-underline-offset:6px}
+h1{font-size:clamp(40px,7vw,76px);line-height:1;margin:32px 0 16px;letter-spacing:-.03em;max-width:13ch}
+h2{font-size:34px;line-height:1.15;margin:32px 0 12px}
+h3{margin:0;font-size:21px}
+p{max-width:62ch;color:var(--soft)}
+.view{display:none;padding-bottom:64px}.view.on{display:block}
+.app{display:grid;grid-template-columns:170px 1fr;min-height:400px;margin-top:32px;background:#1d1d1f;color:#f2f2f2;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px #0005}
+.side{background:#262628;padding:16px 10px}
+button{font-size:15px;border:0;cursor:pointer}
+.side button{display:block;width:100%;text-align:left;padding:8px 10px;background:none;color:#ddd;border-radius:8px}
+.side button[aria-pressed=true]{background:#434346}
+.screen{padding:24px;min-width:0}
+.screen h3{margin-bottom:16px}
+.books{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:18px}
+.book{aspect-ratio:2/3;border-radius:8px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;background:var(--c);color:#fff;font-weight:800;line-height:1.15;font-size:15px}
+.new{align-self:start;background:#0a6fe0;border-radius:99px;font-size:10px;padding:2px 8px}
+.coll{aspect-ratio:2/3;display:grid;grid-template-columns:1fr 1fr;gap:2px;border-radius:8px;overflow:hidden}
+.stats{display:flex;gap:12px;flex-wrap:wrap}
+.stats div{flex:1;min-width:110px;background:#2a2a2c;border-radius:12px;padding:12px}
+.stats b{display:block;font-size:30px}
+.heat{display:grid;grid-template-rows:repeat(7,10px);grid-auto-flow:column;grid-auto-columns:10px;gap:3px;overflow:hidden;margin-top:18px}
+.heat i{background:#343437;border-radius:2px}
+.page{background:var(--p,#fff);color:var(--t,#222);border-radius:10px;padding:24px;font:17px/1.7 Literata,serif}
+.themes button{width:28px;height:28px;border-radius:50%;margin:0 8px 12px 0;border:2px solid #888}
+.shot{display:block;width:100%;border-radius:12px;margin-top:24px}
+.list{list-style:none;padding:0}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px;padding:22px 0;border-top:1px solid var(--line)}
+.list p{margin:0}
+.cta{display:inline-block;background:var(--leaf);color:var(--on);padding:12px 22px;border-radius:99px;font-family:"Bricolage Grotesque",sans-serif;text-decoration:none}
+a:focus-visible,button:focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+footer{border-top:1px solid var(--line);padding-top:16px;padding-bottom:32px;font-size:14px;color:var(--soft)}
+@media(max-width:640px){.app{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap}.side button{width:auto}.list li{grid-template-columns:1fr;gap:6px}nav{gap:14px;font-size:15px;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<nav class="wrap" aria-label="Main">
+  <a href="#home">Leafbug</a><a href="#features">Features</a><a href="#ipad">iPad</a><a href="#screenshots">Screenshots</a><a href="#get">Get it</a>
+</nav>
+
+<main class="wrap">
+<section class="view" id="home">
+  <h1>A light, tidy, offline book reader.</h1>
+  <p>Leafbug keeps your EPUBs and PDFs in one library on your Mac, remembers where you stopped, and shows how your reading adds up. Try it below.</p>
+  <div class="app ui">
+    <div class="side" id="side"></div>
+    <div class="screen" id="screen" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="view" id="features">
+  <h2>From a folder of files to a library you enjoy</h2>
+  <ul class="list">
+    <li><h3>Drag and drop import</h3><p>Drop EPUB or PDF files from Finder. Titles and covers come from the books, and new arrivals are tagged NEW for 3 days or until you open them.</p></li>
+    <li><h3>Shelves that sort themselves</h3><p>Want to Read, Favorites and Finished. A book counts as finished when you turn to its last page, not when you skip there.</p></li>
+    <li><h3>Collections</h3><p>Group books your way, rename with a click, and recognise each group by a collage of its covers.</p></li>
+    <li><h3>A comfortable reader</h3><p>White, sepia or dark pages, two text sizes, and scrolling, single page or two page layouts.</p></li>
+    <li><h3>Reading stats</h3><p>Day streak, minutes this week, books finished this year, pages read and a 12 month heatmap.</p></li>
+    <li><h3>Second chances</h3><p>Deleted books wait in Recently Deleted until you recover or remove them.</p></li>
+  </ul>
+</section>
+
+<section class="view" id="ipad">
+  <h2>Take your library to the iPad</h2>
+  <p>Open Connect on your Mac, then scan the code with Leafbug Companion. Your books travel over your own Wi-Fi.</p>
+  <p>Keep both devices on the same network and the iPad unlocked until the transfer finishes.</p>
+</section>
+
+<section class="view" id="screenshots">
+  <h2>Screenshots</h2>
+  <p>Add home.png, library.png and reader.png to the screenshots folder and they appear here.</p>
+  <img class="shot" src="screenshots/home.png" alt="Leafbug Home" onerror="this.remove()">
+  <img class="shot" src="screenshots/library.png" alt="Leafbug library" onerror="this.remove()">
+  <img class="shot" src="screenshots/reader.png" alt="Leafbug reader" onerror="this.remove()">
+</section>
+
+<section class="view" id="get">
+  <h2>Get Leafbug</h2>
+  <p>Coming soon for macOS and Windows.</p>
+</section>
+</main>
+<footer class="wrap">© Codeplay. The books shown on this page are made up.</footer>
+
+<script>
+const $=s=>document.querySelector(s);
+const books=[["Tide Tables","#1f6f8b"],["The Paper Orchard","#8a3b2e"],["Slow Machines","#46545c"],["Night Garden","#3c2f6b"],["Salt Roads","#8a6416"],["Small Weather","#2f6b45"]];
+const card=([t,c],i)=>`<div class="book" style="--c:${c}">${t}${i<2?'<span class="new">NEW</span>':''}</div>`;
+const heat=Array.from({length:364},(_,i)=>`<i${(i*37)%11<3?` style="background:${['#1d4a2a','#2f7a3d','#6fd36a'][i%3]}"`:''}></i>`).join('');
+const screens={
+  Home:`<div class="stats">${[["12","Day streak"],["94 min","This week"],["7","Finished this year"]].map(([n,l])=>`<div><b>${n}</b>${l}</div>`).join('')}</div><div class="heat" aria-label="Sample reading heatmap">${heat}</div>`,
+  Library:`<div class="books">${books.map(card).join('')}</div>`,
+  Collections:`<div class="books">${["Weekend","Research"].map((n,k)=>`<div><div class="coll">${books.slice(k*2,k*2+4).map(b=>`<i style="background:${b[1]}"></i>`).join('')}</div>${n}</div>`).join('')}</div>`,
+  Reader:`<div class="themes">${[["White","#fff","#222"],["Sepia","#f3e8d2","#3d3020"],["Dark","#111","#ddd"]].map(([n,p,t])=>`<button aria-label="${n} page" style="background:${p}" data-p="${p}" data-t="${t}"></button>`).join('')}</div><div class="page">The tide had gone out further than anyone remembered, and the harbour lay open like a page waiting to be read.</div>`
+};
+function show(name){
+  $('#screen').innerHTML=`<h3>${name}</h3>${screens[name]}`;
+  document.querySelectorAll('#side button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===name));
+}
+$('#side').innerHTML=Object.keys(screens).map(n=>`<button>${n}</button>`).join('');
+$('#side').onclick=e=>e.target.tagName==='BUTTON'&&show(e.target.textContent);
+$('#screen').onclick=e=>{const d=e.target.dataset;if(d.p){const s=$('.page').style;s.setProperty('--p',d.p);s.setProperty('--t',d.t)}};
+function route(){
+  const id=['features','ipad','screenshots','get'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===id));
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  scrollTo(0,0);
+}
+addEventListener('hashchange',route);
+show('Library');route();
+</script>
+</body>
+</html>

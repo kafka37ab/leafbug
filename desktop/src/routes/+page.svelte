@@ -17,7 +17,7 @@
   const titles: Record<string, string> = {
     home: "Home",
     import: "Import",
-    connect: "Connect",
+    connect: "Sync",
     all: "All",
     want: "Want to Read",
     finished: "Finished",
@@ -92,7 +92,7 @@
       {:else if view.startsWith("collection:")}
         {#key view}<CollectionDetail id={Number(view.slice("collection:".length))} {title} {onback} onopen={open} onrename={(n) => (collectionName = n)} />{/key}
       {:else if view === "connect"}
-        {#if mobile}<Scan {title} ondone={() => go("all")} />{:else}<Connect />{/if}
+        {#if mobile}<Scan {title} ondone={() => go("home")} />{:else}<Connect />{/if}
       {:else if soonViews.includes(view)}
         <Soon {title} {onback} />
       {:else}

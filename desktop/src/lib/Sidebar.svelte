@@ -17,7 +17,7 @@
       items: [
         { id: "home", label: "Home", icon: "home" },
         { id: "import", label: "Import", icon: "download" },
-        { id: "connect", label: "Connect", icon: "qrcode" },
+        { id: "connect", label: "Sync", icon: "qrcode" },
       ],
     },
     {
@@ -40,7 +40,7 @@
   const libraryItems = groups[1].items;
   const topItems: { id: string; label: string }[] = [
     { id: "home", label: "Home" },
-    { id: "connect", label: "Connect" },
+    { id: "connect", label: "Sync" },
     { id: "library", label: "Library" },
   ];
   const inLibrary = $derived(libraryItems.some((i) => i.id === view) || view.startsWith("collection:"));

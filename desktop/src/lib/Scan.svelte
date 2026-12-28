@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import { api } from "./api";
   import { syncImported } from "./imported";
+  import { lastSync, markSynced } from "./lastSync.svelte";
 
   let { title, ondone }: { title: string; ondone?: () => void } = $props();
 
@@ -19,6 +20,10 @@
   let phase = $state<Phase>("idle");
   let prog = $state<Progress>({ ...empty });
   let note = $state("");
+  let failed = $state<string[]>([]);
+  const lists = ["Continue Reading", "Want to Read", "Favorites", "Finished", "Collections", "Stats"];
+  const listFailed = (name: string) => failed.some((f) => f.startsWith(`${name}:`));
+  const badBooks = $derived(failed.filter((f) => !lists.some((name) => f.startsWith(`${name}:`))));
   let stopped = false;
   let openTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -27,10 +32,11 @@
       case "idle": return "READY TO SCAN";
       case "scanning": return "LOOKING FOR CODE";
       case "syncing":
+        if (prog.stage === "lists") return `SYNCING ${prog.current.toUpperCase()}`;
         return prog.total ? `RECEIVING ${Math.min(prog.done + 1, prog.total)} OF ${prog.total}` : "CONNECTING TO MAC";
       case "done":
-        return `DONE - ${prog.added} ${prog.added === 1 ? "BOOK" : "BOOKS"} RECEIVED` + (prog.removed ? ` - ${prog.removed} REMOVED` : "") + " FROM MAC";
-      default: return "COULD NOT CONNECT";
+        return failed.length ? "SYNC UNSUCCESSFUL" : "SYNC COMPLETE";
+      default: return "SYNC UNSUCCESSFUL";
     }
   });
   const pct = $derived(
@@ -57,13 +63,17 @@
       showCamera(false);
       prog = { ...empty };
       phase = "syncing";
-      const r = await api.syncFromDesktop(content);
+      // keep the iPad's screen on while syncing
+      const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+      const r = await api.syncFromDesktop(content).finally(() => awake?.release());
       await syncImported();
+      if (!r.failed.length) markSynced();
       prog = { ...prog, stage: "done", done: prog.total, added: r.added, skipped: r.skipped_duplicates, failed: r.failed.length, removed: r.removed ?? 0, current: "" };
-      note = r.failed[0] ?? "";
+      failed = r.failed;
+      note = "";
       phase = "done";
       // semua buku sukses diterima: tunjukkan hasilnya sebentar, lalu buka Library
-      if (!r.failed.length) openTimer = setTimeout(() => ondone?.(), 1600);
+      if (!r.failed.length) openTimer = setTimeout(() => ondone?.(), 3000);
     } catch (e) {
       showCamera(false);
       if (stopped) {
@@ -102,13 +112,28 @@
   <div class="wrap">
     <div class="center">
       {#if phase === "syncing" || phase === "done"}
-        <h2 class="big"><span>{phase === "done" ? "All received from" : "Receiving from"}</span>Leafbug for Mac{phase === "done" ? "." : ""}</h2>
-        <div class="count"><b>{prog.done}</b><i>/ {prog.total || "…"}</i></div>
-        <div class="bar"><div class={["fill", phase === "syncing" && !prog.total && "wait"]} style:width={prog.total || phase === "done" ? `${pct}%` : undefined}></div></div>
-        <div class="stats">{mb} MB · {prog.skipped} DUPLICATES SKIPPED{prog.removed ? ` · ${prog.removed} REMOVED` : ""} · {prog.failed} FAILED</div>
-        {#if phase === "syncing" && prog.current}<div class="now">{prog.current}</div>{/if}
-        {#if note}<p class="detail">{note}</p>{/if}
-        {#if phase === "done"}<button class="btn" onclick={start}>Scan Again</button>{/if}
+        {#if phase === "syncing"}
+          <h2 class="big"><span>{prog.stage === "lists" ? "Syncing" : "Receiving from"}</span>{prog.stage === "lists" ? `${prog.current}…` : "Leafbug for Mac"}</h2>
+          <div class="count"><b>{prog.done}</b><i>/ {prog.total || "…"}</i></div>
+          <div class="bar"><div class={["fill", !prog.total && "wait"]} style:width={prog.total ? `${pct}%` : undefined}></div></div>
+          <div class="stats">{mb} MB · {prog.skipped} ALREADY HERE{prog.removed ? ` · ${prog.removed} REMOVED` : ""} · {prog.failed} FAILED</div>
+          {#if prog.stage !== "lists" && prog.current}<div class="now">{prog.current}</div>{/if}
+        {:else}
+          <div class={["badge", failed.length && "bad"]} aria-hidden="true">{failed.length ? "!" : "✓"}</div>
+          <h2 class="headline">{failed.length ? "Sync unsuccessful" : "Everything’s in sync"}</h2>
+          <p class="when">{lastSync()}</p>
+          <ul class="summary-card">
+            <li><span>Books</span><em>{prog.total - badBooks.length} of {prog.total}{prog.added ? ` · ${prog.added} new` : ""}{prog.removed ? ` · ${prog.removed} removed` : ""}</em><b class:bad={badBooks.length > 0}>{badBooks.length ? "✗" : "✓"}</b></li>
+            {#each lists as name}
+              <li><span>{name}</span><b class:bad={listFailed(name)}>{listFailed(name) ? "✗" : "✓"}</b></li>
+            {/each}
+          </ul>
+          {#if failed.length}
+            {#each badBooks.slice(0, 3) as f}<p class="detail">{f}</p>{/each}
+            <p class="detail">Keep both devices awake on the same Wi-Fi, then try again.</p>
+          {/if}
+          <button class="btn" onclick={() => (failed.length ? start() : ondone?.())}>{failed.length ? "Try Again" : "Go to Home"}</button>
+        {/if}
       {:else}
         <div class={["frame", phase === "scanning" && "live"]}>
           <svg class="corners" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -118,8 +143,9 @@
           {#if phase !== "scanning"}<Icon name="qrcode" size={72} />{/if}
         </div>
 
-        <h2><span>Scan the code on</span>Leafbug for Mac</h2>
-        <p>Open Leafbug on your Mac and choose Connect, then point the camera at the code. Both devices need to be on the same Wi-Fi network.</p>
+        {#if phase === "error"}<h2>Sync unsuccessful.</h2>{:else}<h2><span>Scan the code on</span>Leafbug for Mac</h2>{/if}
+        <p>Open Leafbug on your Mac and choose Sync, then point the camera at the code. Both devices need to be on the same Wi-Fi network.</p>
+        <p class="detail">{lastSync()}</p>
 
         {#if phase === "scanning"}
           <button class="btn gray" onclick={stop}>Cancel</button>
@@ -130,7 +156,7 @@
       {/if}
     </div>
 
-    <div class={["status", phase]}><span aria-hidden="true">△</span> {status}</div>
+    {#if phase !== "done"}<div class={["status", phase]}><span aria-hidden="true">△</span> {status}</div>{/if}
   </div>
 </Page>
 
@@ -168,4 +194,15 @@
   .status.syncing { background: #0a84ff; color: #fff; }
   .status.done { background: #e1e4f6; color: #1c1c1e; }
   .status.error { background: #e5484d; color: #fff; }
+  .badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #30d158; color: #fff; font-size: 32px; font-weight: 700; }
+  .badge.bad { background: #ff453a; }
+  .wrap h2.headline { display: block; margin: 18px 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .when { margin: 0 0 24px; font-size: 15px; color: #8e8e93; }
+  .summary-card { list-style: none; width: min(100%, 420px); margin: 0 0 28px; padding: 0 18px; border-radius: 16px; background: #2c2c2e; text-align: left; font-size: 17px; }
+  .summary-card li { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+  .summary-card li + li { border-top: 1px solid #3a3a3c; }
+  .summary-card span { flex: 1; }
+  .summary-card em { font-style: normal; color: #8e8e93; font-size: 15px; }
+  .summary-card b { width: 18px; text-align: right; color: #30d158; }
+  .summary-card b.bad { color: #ff453a; }
 </style>

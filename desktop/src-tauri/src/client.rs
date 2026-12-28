@@ -117,6 +117,22 @@ pub async fn sync_from_desktop<R: Runtime>(
         .read_timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
+    // tells the Mac a sync is running; stops however this function ends
+    struct Beat(tauri::async_runtime::JoinHandle<()>);
+    impl Drop for Beat {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let ping = http.post(format!("{base}/api/ping")).bearer_auth(&token);
+    let beat = Beat(tauri::async_runtime::spawn(async move {
+        loop {
+            if let Some(p) = ping.try_clone() {
+                let _ = p.send().await;
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    }));
     let fetch = |path: String| {
         let request = http.get(format!("{base}{path}")).bearer_auth(&token);
         async move { request.send().await?.error_for_status() }
@@ -227,6 +243,9 @@ pub async fn sync_from_desktop<R: Runtime>(
     }
 
     // Want to Read goes both ways.
+    progress.stage = "lists";
+    progress.current = "Want to Read".into();
+    emit(&app, &progress);
     let synced: Result<(), String> = async {
         let mine = books::want_list(&db::open().map_err(|e| e.to_string())?)?;
         let merged: Vec<books::Want> = http
@@ -248,6 +267,9 @@ pub async fn sync_from_desktop<R: Runtime>(
     }
 
     // Favorites go both ways too.
+    progress.stage = "lists";
+    progress.current = "Favorites".into();
+    emit(&app, &progress);
     let synced: Result<(), String> = async {
         let mine = books::fav_list(&db::open().map_err(|e| e.to_string())?)?;
         let merged: Vec<books::Fav> = http
@@ -269,6 +291,9 @@ pub async fn sync_from_desktop<R: Runtime>(
     }
 
     // Finished goes both ways too.
+    progress.stage = "lists";
+    progress.current = "Finished".into();
+    emit(&app, &progress);
     let synced: Result<(), String> = async {
         let mine = books::done_list(&db::open().map_err(|e| e.to_string())?)?;
         let merged: Vec<books::Done> = http
@@ -290,6 +315,9 @@ pub async fn sync_from_desktop<R: Runtime>(
     }
 
     // Reading positions go both ways too.
+    progress.stage = "lists";
+    progress.current = "Continue Reading".into();
+    emit(&app, &progress);
     let synced: Result<(), String> = async {
         let mine = books::pos_list(&db::open().map_err(|e| e.to_string())?)?;
         let merged: Vec<books::Pos> = http
@@ -310,7 +338,34 @@ pub async fn sync_from_desktop<R: Runtime>(
         report.failed.push(format!("Continue Reading: {e}"));
     }
 
+    // Collections go both ways too.
+    progress.stage = "lists";
+    progress.current = "Collections".into();
+    emit(&app, &progress);
+    let synced: Result<(), String> = async {
+        let mine = books::shelves(&db::open().map_err(|e| e.to_string())?)?;
+        let theirs: books::Shelves = http
+            .post(format!("{base}/api/collections"))
+            .bearer_auth(&token)
+            .json(&mine)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())?;
+        books::merge_shelves(&db::open().map_err(|e| e.to_string())?, &theirs)
+    }
+    .await;
+    if let Err(e) = synced {
+        report.failed.push(format!("Collections: {e}"));
+    }
+
     // Reading stats go both ways too.
+    progress.stage = "lists";
+    progress.current = "Stats".into();
+    emit(&app, &progress);
     let synced: Result<(), String> = async {
         let mine = books::reading(&db::open().map_err(|e| e.to_string())?)?;
         let theirs: books::Reading = http
@@ -330,6 +385,10 @@ pub async fn sync_from_desktop<R: Runtime>(
     if let Err(e) = synced {
         report.failed.push(format!("Stats: {e}"));
     }
+
+    drop(beat);
+    let outcome = if report.failed.is_empty() { "done" } else { "failed" };
+    let _ = http.post(format!("{base}/api/{outcome}")).bearer_auth(&token).send().await;
 
     progress.stage = "done";
     progress.current.clear();

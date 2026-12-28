@@ -148,6 +148,24 @@ pub fn init() -> Result<()> {
     }
     // reading time recorded on the other device, kept apart so it is never counted twice
     c.execute("CREATE TABLE IF NOT EXISTS peer_days (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL)", [])?;
+    // collections get an identity shared between devices, and remember deletions
+    for column in ["uid TEXT", "renamed_at INTEGER NOT NULL DEFAULT 0"] {
+        if let Err(e) = c.execute(&format!("ALTER TABLE collections ADD COLUMN {column}"), []) {
+            if !e.to_string().contains("duplicate column") {
+                return Err(e);
+            }
+        }
+    }
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS collection_gone (uid TEXT PRIMARY KEY);
+         UPDATE collections SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL;
+         CREATE TRIGGER IF NOT EXISTS collection_new AFTER INSERT ON collections WHEN NEW.uid IS NULL
+         BEGIN UPDATE collections SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END;
+         CREATE TRIGGER IF NOT EXISTS collection_renamed AFTER UPDATE OF name ON collections
+         BEGIN UPDATE collections SET renamed_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) WHERE id = NEW.id; END;
+         CREATE TRIGGER IF NOT EXISTS collection_deleted AFTER DELETE ON collections WHEN OLD.uid IS NOT NULL
+         BEGIN INSERT OR IGNORE INTO collection_gone VALUES (OLD.uid); END;",
+    )?;
     migrate(&c)?;
     Ok(())
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "./api";
+  import { lastSync, syncState } from "./lastSync.svelte";
 
   let qr = $state("");
   let status = $state("idle");
@@ -23,9 +24,11 @@
     </div>
     <h1><span>Scan with</span>Leafbug Companion</h1>
     {#if error}<p>{error}</p>{/if}
-    <p>Open the app on your iPad and point the camera at this code. Both devices need to be on the same Wi-Fi network. Keep your iPad unlocked until the transfer finishes.</p>
+    <p>Open the app on your iPad and point the camera at this code. Both devices need to be on the same Wi-Fi network. Keep your iPad unlocked until the sync finishes.</p>
+    <p>Books go to your iPad. Reading stays in step both ways.</p>
+    <p><strong>{lastSync()}</strong></p>
   </div>
-  <div class="status"><span aria-hidden="true">△</span> {status === "connected" ? "IPAD CONNECTED" : "WAITING FOR DEVICE"}</div>
+  <div class="status"><span aria-hidden="true">△</span> {syncState() === "syncing" ? "SYNCING WITH IPAD…" : syncState() === "done" ? "SYNC COMPLETE" : syncState() === "failed" ? "SYNC UNSUCCESSFUL - CHECK YOUR IPAD" : status === "connected" ? "IPAD CONNECTED" : "WAITING FOR DEVICE"}</div>
 </div>
 
 <style>

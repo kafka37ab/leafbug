@@ -108,16 +108,64 @@ pub async fn start_session(handle: tauri::AppHandle, state: tauri::State<'_, App
         .route("/api/books", get(list))
         .route("/api/manifest", get(manifest))
         .route("/api/books/{id}/file", get(file))
+        .route("/api/ping", {
+            let handle = handle.clone();
+            post(move || {
+                let handle = handle.clone();
+                async move {
+                    let _ = handle.emit("sync-state", "syncing");
+                    StatusCode::NO_CONTENT
+                }
+            })
+        })
+        .route("/api/failed", {
+            let handle = handle.clone();
+            post(move || {
+                let handle = handle.clone();
+                async move {
+                    let _ = handle.emit("sync-state", "failed");
+                    StatusCode::NO_CONTENT
+                }
+            })
+        })
+        .route("/api/done", {
+            let handle = handle.clone();
+            post(move || {
+                let handle = handle.clone();
+                async move {
+                    let _ = handle.emit("synced", ());
+                    StatusCode::NO_CONTENT
+                }
+            })
+        })
         .route(
-            "/api/stats",
-            post(|Json(other): Json<books::Reading>| async move {
-                let merge = || -> Result<books::Reading, String> {
+            "/api/collections",
+            post(|Json(other): Json<books::Shelves>| async move {
+                let merge = || -> Result<books::Shelves, String> {
                     let c = db::open().map_err(|e| e.to_string())?;
-                    books::merge_reading(&c, &other)?;
-                    books::reading(&c)
+                    books::merge_shelves(&c, &other)?;
+                    books::shelves(&c)
                 };
                 merge().map(Json).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
             }),
+        )
+        .route(
+            "/api/stats",
+            {
+                let handle = handle.clone();
+                post(move |Json(other): Json<books::Reading>| {
+                    let handle = handle.clone();
+                    async move {
+                        let merge = || -> Result<books::Reading, String> {
+                            let c = db::open().map_err(|e| e.to_string())?;
+                            books::merge_reading(&c, &other)?;
+                            books::reading(&c)
+                        };
+                        let merged = merge().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                        Ok::<_, StatusCode>(Json(merged))
+                    }
+                })
+            },
         )
         .route("/api/progress", {
             let handle = handle.clone();

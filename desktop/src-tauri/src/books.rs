@@ -331,3 +331,77 @@ pub(crate) fn merge_reading(c: &Connection, other: &Reading) -> Result<(), Strin
     }
     tx.commit().map_err(|e| e.to_string())
 }
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Shelf {
+    pub uid: String,
+    pub name: String,
+    pub renamed_at: i64,
+    pub books: Vec<String>,
+}
+
+#[derive(Serialize, serde::Deserialize)]
+pub struct Shelves {
+    pub list: Vec<Shelf>,
+    pub gone: Vec<String>,
+}
+
+/// Collections with books in them (empty ones are hidden in the app), plus deletions.
+pub(crate) fn shelves(c: &Connection) -> Result<Shelves, String> {
+    let run = || -> rusqlite::Result<Shelves> {
+        let mut q = c.prepare("SELECT id, uid, name, renamed_at FROM collections WHERE id IN (SELECT collection_id FROM collection_books)")?;
+        let rows = q
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut inside = c.prepare("SELECT b.hash FROM collection_books x JOIN books b ON b.id = x.book_id WHERE x.collection_id = ?1")?;
+        let mut list = Vec::new();
+        for (id, uid, name, renamed_at) in rows {
+            let books = inside.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+            list.push(Shelf { uid, name, renamed_at, books });
+        }
+        let mut g = c.prepare("SELECT uid FROM collection_gone")?;
+        let gone = g.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+        Ok(Shelves { list, gone })
+    };
+    run().map_err(|e| e.to_string())
+}
+
+pub(crate) fn merge_shelves(c: &Connection, other: &Shelves) -> Result<(), String> {
+    use rusqlite::OptionalExtension;
+    let run = || -> rusqlite::Result<()> {
+        let tx = c.unchecked_transaction()?;
+        for uid in &other.gone {
+            tx.execute("INSERT OR IGNORE INTO collection_gone VALUES (?1)", [uid])?;
+            tx.execute("DELETE FROM collection_books WHERE collection_id IN (SELECT id FROM collections WHERE uid = ?1)", [uid])?;
+            tx.execute("DELETE FROM collections WHERE uid = ?1", [uid])?;
+        }
+        for s in &other.list {
+            let dead: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM collection_gone WHERE uid = ?1)", [&s.uid], |r| r.get(0))?;
+            if dead {
+                continue;
+            }
+            // same identity first, otherwise the same name made separately on each device
+            let found: Option<i64> = tx
+                .query_row("SELECT id FROM collections WHERE uid = ?1 OR name = ?2 ORDER BY uid = ?1 DESC LIMIT 1", rusqlite::params![s.uid, s.name], |r| r.get(0))
+                .optional()?;
+            let id = match found {
+                Some(id) => id,
+                None => {
+                    tx.execute("INSERT INTO collections (name, created_at, uid, renamed_at) VALUES (?1, strftime('%s','now'), ?2, ?3)", rusqlite::params![s.name, s.uid, s.renamed_at])?;
+                    tx.last_insert_rowid()
+                }
+            };
+            tx.execute("UPDATE collections SET uid = ?1 WHERE id = ?2 AND name = ?3 AND uid > ?1", rusqlite::params![s.uid, id, s.name])?;
+            let renamed: i64 = tx.query_row("SELECT renamed_at FROM collections WHERE id = ?1", [id], |r| r.get(0))?;
+            if s.renamed_at > renamed {
+                tx.execute("UPDATE OR IGNORE collections SET name = ?1 WHERE id = ?2", rusqlite::params![s.name, id])?;
+                tx.execute("UPDATE collections SET renamed_at = ?1 WHERE id = ?2", rusqlite::params![s.renamed_at, id])?;
+            }
+            for hash in &s.books {
+                tx.execute("INSERT OR IGNORE INTO collection_books SELECT ?1, id FROM books WHERE hash = ?2", rusqlite::params![id, hash])?;
+            }
+        }
+        tx.commit()
+    };
+    run().map_err(|e| e.to_string())
+}

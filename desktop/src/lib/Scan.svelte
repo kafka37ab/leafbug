@@ -35,14 +35,30 @@
         if (prog.stage === "lists") return `SYNCING ${prog.current.toUpperCase()}`;
         return prog.total ? `RECEIVING ${Math.min(prog.done + 1, prog.total)} OF ${prog.total}` : "CONNECTING TO MAC";
       case "done":
-        return failed.length ? "SYNC UNSUCCESSFUL" : "SYNC COMPLETE";
+        return failed.length ? "SYNC UNSUCCESSFUL" : "DONE - IPAD AND MAC ARE UP TO DATE";
       default: return "SYNC UNSUCCESSFUL";
     }
   });
   const pct = $derived(
     prog.total ? Math.min(100, ((prog.done + (prog.done < prog.total ? prog.file_pct : 0)) / prog.total) * 100) : 0,
   );
-  const mb = $derived((prog.bytes / 1048576).toFixed(1));
+  // 100% only once everything, books and lists, has synced
+  const percent = $derived.by(() => {
+    if (phase !== "done") return Math.min(99, Math.floor(pct));
+    if (!failed.length) return 100;
+    return prog.total ? Math.min(99, Math.floor(((prog.total - badBooks.length) / prog.total) * 100)) : 0;
+  });
+  const rows = [["Books", "Continue Reading", "Want to Read", "Favorites"], ["Finished", "Collections", "Stats"]];
+  const label = (name: string) => {
+    if (name === "Books") return prog.total ? `${prog.total} Books` : "Books";
+    return name === "Continue Reading" ? "Reading Progress" : name;
+  };
+  const isBad = (name: string) => phase === "done" && (name === "Books" ? badBooks.length > 0 : listFailed(name));
+  const isDim = (name: string) => {
+    if (phase !== "syncing") return false;
+    if (prog.stage !== "lists") return name !== "Books";
+    return name.toLowerCase() !== prog.current.toLowerCase();
+  };
 
   // Kamera tampil di belakang halaman; halaman dibuat transparan hanya di kotak pemindai.
   function showCamera(on: boolean) {
@@ -112,27 +128,23 @@
   <div class="wrap">
     <div class="center">
       {#if phase === "syncing" || phase === "done"}
-        {#if phase === "syncing"}
-          <h2 class="big"><span>{prog.stage === "lists" ? "Syncing" : "Receiving from"}</span>{prog.stage === "lists" ? `${prog.current}…` : "Leafbug for Mac"}</h2>
-          <div class="count"><b>{prog.done}</b><i>/ {prog.total || "…"}</i></div>
-          <div class="bar"><div class={["fill", !prog.total && "wait"]} style:width={prog.total ? `${pct}%` : undefined}></div></div>
-          <div class="stats">{mb} MB · {prog.skipped} ALREADY HERE{prog.removed ? ` · ${prog.removed} REMOVED` : ""} · {prog.failed} FAILED</div>
-          {#if prog.stage !== "lists" && prog.current}<div class="now">{prog.current}</div>{/if}
-        {:else}
-          <div class={["badge", failed.length && "bad"]} aria-hidden="true">{failed.length ? "!" : "✓"}</div>
-          <h2 class="headline">{failed.length ? "Sync unsuccessful" : "Everything’s in sync"}</h2>
-          <p class="when">{lastSync()}</p>
-          <ul class="summary-card">
-            <li><span>Books</span><em>{prog.total - badBooks.length} of {prog.total}{prog.added ? ` · ${prog.added} new` : ""}{prog.removed ? ` · ${prog.removed} removed` : ""}</em><b class:bad={badBooks.length > 0}>{badBooks.length ? "✗" : "✓"}</b></li>
-            {#each lists as name}
-              <li><span>{name}</span><b class:bad={listFailed(name)}>{listFailed(name) ? "✗" : "✓"}</b></li>
-            {/each}
-          </ul>
+        <h2 class="big"><span>{phase === "syncing" ? "Syncing with" : failed.length ? "Sync unsuccessful with" : "In sync with"}</span>Leafbug for Mac.</h2>
+        <div class="count"><b>{percent}</b><i>%</i></div>
+        <div class="bar"><div class={["fill", phase === "syncing" && !prog.total && "wait"]} style:width={phase === "syncing" && !prog.total ? undefined : `${percent}%`}></div></div>
+        <div class="items">
+          {#each rows as row}
+            <p>
+              {#each row as name, i}{#if i}<i aria-hidden="true">·</i>{/if}<span class={{ dim: isDim(name), bad: isBad(name) }}>{label(name)}</span>{/each}
+            </p>
+          {/each}
+        </div>
+        <p class="when">{phase === "syncing" ? "Keep both devices nearby" : lastSync()}</p>
+        {#if phase === "done"}
           {#if failed.length}
             {#each badBooks.slice(0, 3) as f}<p class="detail">{f}</p>{/each}
             <p class="detail">Keep both devices awake on the same Wi-Fi, then try again.</p>
           {/if}
-          <button class="btn" onclick={() => (failed.length ? start() : ondone?.())}>{failed.length ? "Try Again" : "Go to Home"}</button>
+          <button class="btn" onclick={start}>{failed.length ? "Try Again" : "Scan Again"}</button>
         {/if}
       {:else}
         <div class={["frame", phase === "scanning" && "live"]}>
@@ -156,7 +168,7 @@
       {/if}
     </div>
 
-    {#if phase !== "done"}<div class={["status", phase]}><span aria-hidden="true">△</span> {status}</div>{/if}
+    <div class={["status", phase, failed.length && phase === "done" && "error"]}><span aria-hidden="true">△</span> {status}</div>
   </div>
 </Page>
 
@@ -177,14 +189,19 @@
   .detail { margin-top: 14px; font-size: 14px; }
 
   .count { display: flex; align-items: baseline; gap: 10px; line-height: 1; }
-  .count b { font-size: 96px; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .count b { font-size: 96px; font-weight: 200; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
   .count i { font-size: 34px; font-style: normal; color: var(--muted); font-weight: 300; }
   .bar { width: 100%; height: 8px; margin: 24px 0 18px; border-radius: 999px; background: var(--surface); overflow: hidden; }
   .fill { height: 100%; border-radius: 999px; background: #fff; transition: width 0.2s ease-out; }
   .fill.wait { width: 30%; animation: slide 1.1s ease-in-out infinite alternate; }
   @keyframes slide { from { margin-left: 0; } to { margin-left: 70%; } }
-  .stats { font-size: 12px; letter-spacing: 0.18em; color: var(--muted); text-align: center; }
-  .now { max-width: 100%; margin-top: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted); opacity: 0.8; }
+  .items { font-size: 12px; line-height: 2; letter-spacing: 0.18em; text-transform: uppercase; }
+  .items p { max-width: none; font-size: inherit; line-height: inherit; }
+  .items span { white-space: nowrap; transition: color 0.2s; }
+  .items i { margin: 0 0.6em; font-style: normal; }
+  .items .dim { color: color-mix(in srgb, var(--muted) 45%, transparent); }
+  .items .bad { color: #ff453a; }
+  .when { margin-top: 16px; font-size: 14px; }
 
   .btn { margin-top: 24px; height: 44px; padding: 0 28px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 16px; font-weight: 600; }
   .btn.gray { background: var(--surface); color: var(--text); }
@@ -194,15 +211,4 @@
   .status.syncing { background: #0a84ff; color: #fff; }
   .status.done { background: #e1e4f6; color: #1c1c1e; }
   .status.error { background: #e5484d; color: #fff; }
-  .badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #30d158; color: #fff; font-size: 32px; font-weight: 700; }
-  .badge.bad { background: #ff453a; }
-  .wrap h2.headline { display: block; margin: 18px 0 4px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
-  .when { margin: 0 0 24px; font-size: 15px; color: #8e8e93; }
-  .summary-card { list-style: none; width: min(100%, 420px); margin: 0 0 28px; padding: 0 18px; border-radius: 16px; background: #2c2c2e; text-align: left; font-size: 17px; }
-  .summary-card li { display: flex; align-items: center; gap: 12px; min-height: 48px; }
-  .summary-card li + li { border-top: 1px solid #3a3a3c; }
-  .summary-card span { flex: 1; }
-  .summary-card em { font-style: normal; color: #8e8e93; font-size: 15px; }
-  .summary-card b { width: 18px; text-align: right; color: #30d158; }
-  .summary-card b.bad { color: #ff453a; }
 </style>

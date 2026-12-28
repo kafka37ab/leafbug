@@ -133,11 +133,12 @@
   .a { font-size: 8.5cqw; opacity: 0.8; }
   .heart { position: absolute; top: 8px; left: 8px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
   .love { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(0, 0, 0, 0.45); opacity: 0; transition: opacity 0.15s, transform 0.15s; }
-  .art:hover .love, .love.on, .love:focus-visible { opacity: 1; }
+  .art:hover .love, .love:focus-visible { opacity: 1; }
   .art { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform 0.18s ease-out; }
   .art.revealed { transform: scale(1.06); z-index: 5; }
   .want { right: 8px; left: auto; }
   .new { position: absolute; left: 8px; bottom: 8px; z-index: 6; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); padding: 3px 9px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; pointer-events: none; }
   :global(:root[data-mobile]) .love { opacity: 0 !important; pointer-events: none; }
   :global(:root[data-mobile]) .revealed .love { opacity: 1 !important; pointer-events: auto; transition: opacity 0.15s 0.12s, transform 0.15s; }
+  :global(:root:not([data-mobile])) .art:not(:hover) span.heart { opacity: 0; }
 </style>

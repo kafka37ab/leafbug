@@ -89,7 +89,7 @@
       note = "";
       phase = "done";
       // semua buku sukses diterima: tunjukkan hasilnya sebentar, lalu buka Library
-      if (!r.failed.length) openTimer = setTimeout(() => ondone?.(), 3000);
+      if (!r.failed.length) openTimer = setTimeout(() => ondone?.(), 5000);
     } catch (e) {
       showCamera(false);
       if (stopped) {
@@ -156,7 +156,6 @@
         </div>
 
         {#if phase === "error"}<h2>Sync unsuccessful.</h2>{:else}<h2><span>Scan the code on</span>Leafbug for Mac</h2>{/if}
-        <p>Open Leafbug on your Mac and choose Sync, then point the camera at the code. Both devices need to be on the same Wi-Fi network.</p>
         <p class="detail">{lastSync()}</p>
 
         {#if phase === "scanning"}

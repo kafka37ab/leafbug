@@ -17,3 +17,9 @@ export async function addToCollection(key: number, ids: number[]) {
   if (key > 0) await api.collectionEdit(key, next.map(toDb));
   contents[key] = next;
 }
+
+export async function removeFromCollection(key: number, ids: number[]) {
+  const next = (contents[key] ?? []).filter((id) => !ids.includes(id));
+  if (key > 0) await api.collectionEdit(key, next.map(toDb));
+  contents[key] = next;
+}

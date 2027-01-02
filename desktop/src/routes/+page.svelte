@@ -77,6 +77,9 @@
   }
 </script>
 
+<!-- no right-click menu, except in text fields (copy and paste) -->
+<svelte:window oncontextmenu={(e) => (e.target as Element).closest?.("input, textarea") || e.preventDefault()} />
+
 {#if openBookId !== null}
   <Reader bookId={openBookId} onclose={() => (openBookId = null)} />
 {:else}

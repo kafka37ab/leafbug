@@ -206,6 +206,9 @@
   <div class="bar">
     <span>{selected.length} selected</span>
     <button onclick={() => (selected = [])}>Cancel</button>
+    {#if pick}
+      <button style="color: #0a84ff; font-weight: 600" onclick={() => pick.onadd([...selected])}>Add {selected.length}</button>
+    {/if}
     {#if filter === "finished" && !pick}
       <button onclick={() => { selected.forEach(unmarkFinished); selected = []; }}>Unmark</button>
     {/if}
@@ -244,6 +247,7 @@
   /* pill-fix */
   .chip.del { background: #e5484d; color: #fff; }
   .bar { left: calc(50% + 132px); }
+  :global(html[data-mobile]) .bar { left: 50%; }
   /* purge-fix */
   .chip.act.purge { background: #e5484d; color: #fff; }
 </style>

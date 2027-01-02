@@ -45,6 +45,7 @@
 
 <script lang="ts">
   import { onMount } from "svelte";
+  import { open } from "@tauri-apps/plugin-dialog";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import Page from "./Page.svelte";
   import Cover from "./Cover.svelte";
@@ -52,6 +53,18 @@
   let { title, onback, ondone }: { title: string; onback?: () => void; ondone?: () => void } = $props();
 
   let dragging = $state(false);
+
+  const mobile = !!document.documentElement.dataset.mobile;
+  async function choose() {
+    try {
+      const picked = await open({ multiple: true, filters: [{ name: "Books", extensions: ["epub", "pdf"] }] });
+      if (!picked) return;
+      // iPad returns file:// addresses; the importer needs plain paths
+      add(picked.map((p) => (p.startsWith("file://") ? decodeURIComponent(new URL(p).pathname) : p)));
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   // mulai dari layar kosong lagi, kecuali unggahan masih berjalan
   onMount(() => {
@@ -90,6 +103,16 @@
 </script>
 
 <Page {title} {onback} count={status}>
+  {#if mobile && job.slots.length === 0}
+    <div class="wrap">
+      <div class="center">
+        <h2><span>Bring your own books</span>in from Files</h2>
+        <p>EPUB or PDF</p>
+        <button class="choose" onclick={choose}>Choose Files</button>
+      </div>
+      <div class="status"><span aria-hidden="true">△</span> {status || "Ready to import"}</div>
+    </div>
+  {:else}
   <div class="drop" class:dragging class:filled={job.slots.length > 0}>
     {#if job.slots.length === 0}
       <h2>{dragging ? "Release to Add" : "Drop Books Here"}</h2>
@@ -109,6 +132,7 @@
       </div>
     {/if}
   </div>
+  {/if}
 </Page>
 
 <style>
@@ -141,4 +165,11 @@
     to { filter: blur(0); opacity: 1; clip-path: inset(0 round 10px); }
   }
   @media (prefers-reduced-motion: reduce) { .waiting::before, .sharpen { animation: none; } }
+  .wrap { min-height: calc(100vh - 150px); display: flex; flex-direction: column; }
+  .center { width: 100%; max-width: 520px; margin: auto; padding: 8px 0 24px; display: flex; flex-direction: column; align-items: center; }
+  .center h2 { margin: 0 0 12px; font-size: 26px; font-weight: 700; line-height: 1.2; text-align: center; letter-spacing: -0.01em; }
+  .center h2 span { display: block; color: var(--muted); }
+  .center p { margin-top: 14px; font-size: 14px; line-height: 1.4; }
+  .choose { margin-top: 24px; height: 44px; padding: 0 28px; border-radius: 999px; background: #0a84ff; color: #fff; font-size: 16px; font-weight: 600; }
+  .status { display: flex; gap: 14px; padding: 14px 20px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; }
 </style>

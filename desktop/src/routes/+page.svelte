@@ -51,7 +51,7 @@
 
   // iPad: Home dan Connect sudah diberi nama oleh tab di atas, judul besar tidak perlu
   $effect(() => {
-    document.documentElement.toggleAttribute("data-notitle", mobile && (view === "home" || view === "connect"));
+    document.documentElement.toggleAttribute("data-notitle", mobile && (view === "home" || view === "connect" || view === "import"));
   });
   const onback = $derived(view.startsWith("collection:") && trail.length ? back : undefined);
 

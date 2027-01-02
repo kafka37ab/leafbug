@@ -128,6 +128,50 @@ pub async fn start_session(handle: tauri::AppHandle, state: tauri::State<'_, App
                 }
             })
         })
+        .route("/api/upload", {
+            let handle = handle.clone();
+            post(move |body: axum::body::Bytes| {
+                let handle = handle.clone();
+                async move {
+                    let receive = || -> Result<(), String> {
+                        let split = body.iter().position(|&b| b == b'\n').ok_or("no header")?;
+                        let info: books::Upload = serde_json::from_slice(&body[..split]).map_err(|e| e.to_string())?;
+                        if !info.hash.bytes().all(|b| b.is_ascii_hexdigit()) || !["epub", "pdf"].contains(&info.ext.as_str()) {
+                            return Err("not a book".into());
+                        }
+                        let dir = db::data_dir().join("upload");
+                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                        let file = dir.join(format!("{}.{}", info.hash, info.ext));
+                        let save = || -> Result<(), String> {
+                            std::fs::write(&file, &body[split + 1..]).map_err(|e| e.to_string())?;
+                            if crate::hashing::hash_file(&file).map_err(|e| e.to_string())? != info.hash {
+                                return Err("damaged in transfer".into());
+                            }
+                            let c = db::open().map_err(|e| e.to_string())?;
+                            if crate::library::import_one(&c, &file)? {
+                                c.execute(
+                                    "UPDATE books SET title = ?1, author = ?2 WHERE hash = ?3",
+                                    rusqlite::params![info.title, info.author, info.hash],
+                                )
+                                .map_err(|e| e.to_string())?;
+                            }
+                            Ok(())
+                        };
+                        let saved = save();
+                        let _ = std::fs::remove_file(&file);
+                        saved
+                    };
+                    match receive() {
+                        Ok(()) => {
+                            let _ = handle.emit("want-changed", ());
+                            StatusCode::NO_CONTENT
+                        }
+                        Err(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                    }
+                }
+            })
+            .layer(axum::extract::DefaultBodyLimit::disable())
+        })
         .route("/api/done", {
             let handle = handle.clone();
             post(move || {

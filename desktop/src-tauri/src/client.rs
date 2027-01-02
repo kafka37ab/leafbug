@@ -36,7 +36,7 @@ fn mirror(manifest: &[Entry]) -> Result<usize, String> {
     let c = db::open().map_err(|e| e.to_string())?;
     let rows: Vec<(i64, String, bool)> = {
         let mut q = c
-            .prepare("SELECT id, hash, deleted_at IS NOT NULL FROM books")
+            .prepare("SELECT id, hash, deleted_at IS NOT NULL FROM books WHERE pending = 0")
             .map_err(|e| e.to_string())?;
         let rows = q
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -138,6 +138,34 @@ pub async fn sync_from_desktop<R: Runtime>(
         async move { request.send().await?.error_for_status() }
     };
 
+    // iPad books go to the Mac first, before the two libraries are compared
+    let mut unsent: Vec<String> = Vec::new();
+    let waiting = books::pending(&db::open().map_err(|e| e.to_string())?)?;
+    for (info, path) in waiting {
+        progress.stage = "lists";
+        progress.current = "iPad books".into();
+        emit(&app, &progress);
+        let sent: Result<(), String> = async {
+            let mut body = serde_json::to_vec(&info).map_err(|e| e.to_string())?;
+            body.push(b'\n');
+            body.extend(std::fs::read(db::resolve(path)).map_err(|e| e.to_string())?);
+            http.post(format!("{base}/api/upload"))
+                .bearer_auth(&token)
+                .body(body)
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+                .map_err(|e| e.to_string())?;
+            let c = db::open().map_err(|e| e.to_string())?;
+            c.execute("UPDATE books SET pending = 0 WHERE hash = ?1", [&info.hash]).map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        .await;
+        if let Err(e) = sent {
+            unsent.push(format!("{}: {e}", info.title));
+        }
+    }
+
     let books: Vec<Book> = fetch("/api/books".into())
         .await
         .map_err(|e| format!("Can't reach your Mac: {e}"))?
@@ -154,6 +182,7 @@ pub async fn sync_from_desktop<R: Runtime>(
     let mut report = library::ImportReport::default();
     let removed = mirror(&manifest)?;
     report.removed = removed as u32;
+    report.failed.extend(unsent);
     progress.removed = removed;
 
     let tmp = db::data_dir().join("incoming");

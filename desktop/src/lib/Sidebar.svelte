@@ -40,6 +40,7 @@
   const libraryItems = groups[1].items;
   const topItems: { id: string; label: string }[] = [
     { id: "home", label: "Home" },
+    { id: "import", label: "Import" },
     { id: "connect", label: "Sync" },
     { id: "library", label: "Library" },
   ];

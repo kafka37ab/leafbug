@@ -84,7 +84,13 @@ pub async fn import_books(paths: Vec<String>) -> Result<ImportReport, String> {
 
     let mut report = ImportReport::default();
     for p in paths {
-        match import_one(&c, Path::new(&p)) {
+        let outcome = import_one(&c, Path::new(&p));
+        // added on the iPad: send it to the Mac at the next sync
+        if cfg!(target_os = "ios") && outcome.is_ok() {
+            let hash = hashing::hash_file(Path::new(&p)).map_err(|e| e.to_string())?;
+            c.execute("UPDATE books SET pending = 1 WHERE hash = ?1", [&hash]).map_err(|e| e.to_string())?;
+        }
+        match outcome {
             Ok(true) => report.added += 1,
             Ok(false) => report.skipped_duplicates += 1,
             Err(e) => report.failed.push(format!("{p}: {e}")),

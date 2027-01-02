@@ -405,3 +405,23 @@ pub(crate) fn merge_shelves(c: &Connection, other: &Shelves) -> Result<(), Strin
     };
     run().map_err(|e| e.to_string())
 }
+
+/// Sent ahead of the file when the iPad uploads a book.
+#[derive(Serialize, serde::Deserialize)]
+pub struct Upload {
+    pub hash: String,
+    pub ext: String,
+    pub title: String,
+    pub author: Option<String>,
+}
+
+/// Books the Mac has not received yet, with their file paths.
+pub(crate) fn pending(c: &Connection) -> Result<Vec<(Upload, String)>, String> {
+    let mut q = c
+        .prepare("SELECT hash, format, title, author, path FROM books WHERE pending = 1 AND deleted_at IS NULL")
+        .map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| Ok((Upload { hash: r.get(0)?, ext: r.get(1)?, title: r.get(2)?, author: r.get(3)? }, r.get(4)?)))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}

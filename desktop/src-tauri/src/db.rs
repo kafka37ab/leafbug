@@ -166,6 +166,12 @@ pub fn init() -> Result<()> {
          CREATE TRIGGER IF NOT EXISTS collection_deleted AFTER DELETE ON collections WHEN OLD.uid IS NOT NULL
          BEGIN INSERT OR IGNORE INTO collection_gone VALUES (OLD.uid); END;",
     )?;
+    // pending = added on the iPad and not yet on the Mac
+    if let Err(e) = c.execute("ALTER TABLE books ADD COLUMN pending INTEGER NOT NULL DEFAULT 0", []) {
+        if !e.to_string().contains("duplicate column") {
+            return Err(e);
+        }
+    }
     migrate(&c)?;
     Ok(())
 }

@@ -76,7 +76,7 @@
   <Page {title} {onback} count={`${books.length} ${books.length === 1 ? "book" : "books"}`}>
     {#snippet actions()}
       {#if selected.length}
-        <button class="remove-books" onclick={remove}>Delete</button>
+        <button class="remove-books" onclick={remove}>Remove Books</button>
       {:else}
         <button class="add-books" onclick={() => (picking = true)}>Add Books</button>
       {/if}
@@ -90,8 +90,8 @@
             <div class="hit" role="button" tabindex="0" data-book={b.id}
               use:bookGestures={{ tap: () => activate(b.id), longPress: () => beginDrag(b.id), dragOver: dragTo }}
               onclick={() => onMobile() && activate(b.id)}
-              onkeydown={(e) => e.key === "Enter" && activate(b.id)}>
-              <div class="cv"><Cover book={b} /></div>
+              onkeydown={(e) => e.key === "Enter" && e.target === e.currentTarget && activate(b.id)}>
+              <div class="cv"><Cover book={b} lovable /></div>
               <div class="name">{b.title}</div>
               <div class="author">{b.author}</div>
             </div>
